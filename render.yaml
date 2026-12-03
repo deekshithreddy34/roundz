@@ -7,9 +7,11 @@ services:
     rootDir: server
     plan: free
     buildCommand: npm ci --include=dev && npx prisma generate && npm run build
-    startCommand: npx prisma db push --skip-generate && npm start
+    startCommand: npx prisma db push --skip-generate && npx tsx prisma/seed.ts && npm start
     healthCheckPath: /api/health
     envVars:
+      - key: TZ
+        value: Asia/Kolkata
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
