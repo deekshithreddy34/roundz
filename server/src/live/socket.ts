@@ -9,14 +9,21 @@ import { COOKIE, isReadyMember, readCookie, verifyToken } from "../auth.js";
 import { k } from "./keys.js";
 import { INTRO_MAX_CHARS, RECONNECT_GRACE_MS } from "./config.js";
 import { currentSession, isLive } from "./sessions.js";
+import { isBlockedBetween } from "../safety.js";
 import {
-  computeState, expireRound, joinRoom, leaveRoom, newNotify, submitIntro, vote,
+  applyBlock, computeState, expireRound, joinRoom, leaveRoom, newNotify, submitIntro, vote,
   type Notify, type Profile,
 } from "./engine.js";
 
 type Ack = (res: { ok: boolean; error?: string }) => void;
 
 const userRoom = (id: string) => `u:${id}`;
+
+/** Lets HTTP routes reach live rooms: end a round after a block, or remove a suspended member. */
+export const live = {
+  block: async (_a: string, _b: string) => {},
+  kick: async (_userId: string) => {},
+};
 
 export function attachSockets(httpServer: HttpServer) {
   // CLIENT_ORIGIN: the website's address when it's served from another domain (e.g. Vercel).
@@ -39,6 +46,18 @@ export function attachSockets(httpServer: HttpServer) {
     await fn(n);
     await flush(n);
   }
+
+  live.block = async (a, b) => {
+    const session = await currentSession();
+    await run((n) => applyBlock(session, a, b, n));
+    // Their chat (if any) disappears from both lists.
+    io.to([userRoom(a), userRoom(b)]).emit("matches:changed");
+  };
+  live.kick = async (userId) => {
+    const session = await currentSession();
+    if (session) await run((n) => leaveRoom(session, userId, n));
+    io.in(userRoom(userId)).disconnectSockets(true);
+  };
 
   /* ----- who can connect: approved members with a finished profile ----- */
   io.use(async (socket, next) => {
@@ -166,6 +185,10 @@ export function attachSockets(httpServer: HttpServer) {
       const match = await prisma.match.findUnique({ where: { id: parsed.data.matchId } });
       if (!match || (match.userAId !== user.id && match.userBId !== user.id)) {
         ack?.({ ok: false, error: "Chat not found" });
+        return;
+      }
+      if (await isBlockedBetween(match.userAId, match.userBId)) {
+        ack?.({ ok: false, error: "This conversation is closed" });
         return;
       }
       const message = await prisma.message.create({

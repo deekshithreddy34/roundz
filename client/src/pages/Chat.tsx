@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
+import { SafetyButton } from "../components/SafetyDialog";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Avatar } from "../components/Avatar";
@@ -33,6 +34,7 @@ export default function Chat() {
   const input = useRef<HTMLInputElement>(null);
   const loadedCount = useRef(0);
   const [launches, setLaunches] = useState(0);
+  const navigate = useNavigate();
 
   useEffect(() => {
     api<{ partner: Partner; messages: Message[] }>(`/matches/${id}/messages`)
@@ -47,9 +49,14 @@ export default function Chat() {
     const onMessage = (m: Message) => {
       if (m.matchId === id) setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
     };
+    // If either person blocks, the chat closes.
+    const onChanged = () =>
+      api(`/matches/${id}/messages`).catch(() => navigate("/matches", { replace: true }));
     s.on("chat:message", onMessage);
+    s.on("matches:changed", onChanged);
     return () => {
       s.off("chat:message", onMessage);
+      s.off("matches:changed", onChanged);
     };
   }, [id]);
 
@@ -86,6 +93,11 @@ export default function Chat() {
               <span className="size-2 rounded-full bg-like" /> Sealed in a round
             </p>
           </div>
+          {partner && (
+            <div className="ml-auto">
+              <SafetyButton userId={partner.id} name={name} matchId={id} onDone={() => navigate("/matches", { replace: true })} />
+            </div>
+          )}
         </div>
       </header>
 

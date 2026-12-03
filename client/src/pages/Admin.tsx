@@ -6,6 +6,7 @@ import { NavBar } from "../components/NavBar";
 import { SignIn } from "../components/SignIn";
 import { CountUp, Stagger, StaggerItem } from "../components/motion";
 import { AnimatePresence, motion } from "motion/react";
+import { Reports } from "./AdminReports";
 
 type Member = {
   id: string;
@@ -443,12 +444,16 @@ function Sessions({ themes }: { themes: Theme[] }) {
 
 /* ---------------- Page ---------------- */
 
-type Tab = "members" | "themes" | "sessions";
+type Tab = "members" | "reports" | "themes" | "sessions";
 
 export default function Admin() {
   const { me, loading } = useAuth();
   const [tab, setTab] = useState<Tab>("members");
   const [themes, setThemes] = useState<Theme[]>([]);
+  const [openReports, setOpenReports] = useState(0);
+  useEffect(() => {
+    if (me?.isAdmin) api<{ open: number }>("/admin/reports/count").then((d) => setOpenReports(d.open)).catch(() => {});
+  }, [me, tab]);
 
   const loadThemes = useCallback(() => {
     api<Theme[]>("/admin/themes").then(setThemes).catch(() => {});
@@ -480,12 +485,15 @@ export default function Admin() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="space-y-1">
             <p className="eyebrow">Admin</p>
-            <h1 className="font-display text-5xl tracking-tight">{tab === "members" ? "Members" : tab === "themes" ? "Weekly themes" : "Sessions"}</h1>
+            <h1 className="font-display text-5xl tracking-tight">{tab === "members" ? "Members" : tab === "reports" ? "Reports" : tab === "themes" ? "Weekly themes" : "Sessions"}</h1>
           </div>
           <div className="flex gap-1 rounded-full bg-tint p-1" role="tablist" aria-label="Admin sections">
-            {(["members", "themes", "sessions"] as Tab[]).map((t) => (
+            {(["members", "reports", "themes", "sessions"] as Tab[]).map((t) => (
               <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`${chip(tab === t)} capitalize`}>
                 {t}
+                {t === "reports" && openReports > 0 && (
+                  <span className="ml-1.5 rounded-full bg-accent px-1.5 py-0.5 text-[11px] text-accent-ink" aria-label={`${openReports} to review`}>{openReports}</span>
+                )}
               </button>
             ))}
           </div>
@@ -499,6 +507,7 @@ export default function Admin() {
             transition={{ duration: 0.3, ease: [0.2, 0.7, 0.2, 1] }}
           >
             {tab === "members" && <Members />}
+            {tab === "reports" && <Reports />}
             {tab === "themes" && <Themes themes={themes} reload={loadThemes} />}
             {tab === "sessions" && <Sessions themes={themes} />}
           </motion.div>

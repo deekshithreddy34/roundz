@@ -10,6 +10,7 @@
  * - The engine never talks to sockets. It records who needs a fresh state (Notify) and
  *   the caller sends it after the lock is released.
  */
+import { blockedIds } from "../safety.js";
 import { randomUUID } from "node:crypto";
 import { Prisma, type Gender, type InterestedIn, type Round, type RoundOutcome, type RoundStage, type Session } from "@prisma/client";
 import { prisma } from "../db.js";
@@ -142,10 +143,17 @@ async function pickRoom(sid: string, user: Profile, met: Set<string>): Promise<s
     if (fits) return fits.id;
     if (open[0]) return open[0].id;
   }
-  const seq = await redis.incr(k.roomSeq(sid));
-  await redis.zadd(k.rooms(sid), seq, String(seq));
-  return String(seq);
+  // Atomic, so people arriving together share the newest table instead of each opening their own.
+  return (await redis.eval(OPEN_ROOM, 3, k.roomSeq(sid), k.rooms(sid), k.members(sid, "#"), ROOM_SIZE)) as string;
 }
+
+/** Returns the newest table if it still has space, otherwise opens a new one. */
+const OPEN_ROOM = `
+local seq = tonumber(redis.call("get", KEYS[1]) or "0")
+if seq > 0 and redis.call("scard", (string.gsub(KEYS[3], "#", tostring(seq)))) < tonumber(ARGV[1]) then return tostring(seq) end
+seq = redis.call("incr", KEYS[1])
+redis.call("zadd", KEYS[2], seq, tostring(seq))
+return tostring(seq)`;
 
 export async function joinRoom(session: Session, user: Profile, n: Notify): Promise<string> {
   const sid = session.id;
@@ -160,6 +168,8 @@ export async function joinRoom(session: Session, user: Profile, n: Notify): Prom
     select: { userAId: true, userBId: true },
   });
   const prior = matches.map((m) => (m.userAId === user.id ? m.userBId : m.userAId));
+  // Blocked either way: never paired.
+  prior.push(...(await blockedIds(user.id)));
   const setup = redis.multi().hset(k.profiles(sid), user.id, JSON.stringify(user));
   if (prior.length) setup.sadd(k.met(sid, user.id), ...prior);
   await setup.exec();
@@ -362,6 +372,26 @@ export async function vote(session: Session, userId: string, choice: "LIKE" | "P
   }
 }
 
+/**
+ * After a block: the two are never paired again this session, and a round they're in together ends now.
+ * The blocked person just sees "no match", never that they were blocked.
+ */
+export async function applyBlock(session: Session | null, a: string, b: string, n: Notify) {
+  if (!session) return;
+  const sid = session.id;
+  await redis.multi().sadd(k.met(sid, a), b).sadd(k.met(sid, b), a).exec();
+  await expireLater(session, [k.met(sid, a), k.met(sid, b)]);
+  const roundId = await redis.hget(k.userRound(sid), a);
+  if (!roundId) return;
+  const round = await prisma.round.findUnique({ where: { id: roundId } });
+  if (!round || round.stage === "DONE") return;
+  if (![round.userAId, round.userBId].includes(b)) return;
+  await withLock(k.roomLock(sid, round.roomId), async () => {
+    await redis.zrem(k.deadlines, `${round.id}:INTRO`, `${round.id}:SWIPE`);
+    await finishRound(session, round, "NO_MATCH", ["INTRO", "SWIPE"], n);
+  });
+}
+
 /** Called when a stage's deadline passes. Missing intros or votes mean the round expires. */
 export async function expireRound(roundId: string, stage: RoundStage, n: Notify) {
   const round = await prisma.round.findUnique({ where: { id: roundId }, include: { session: true } });
@@ -381,7 +411,7 @@ export type RoomState = {
     stage: "INTRO" | "SWIPE";
     endsAt: string;
     stageMs: number;
-    partner: { firstName: string; bio: string | null; photos: string[] };
+    partner: { id: string; firstName: string; bio: string | null; photos: string[] };
     myIntro: string | null;
     partnerIntroDone: boolean;
     /** Only shown once both intros are in. */
@@ -431,7 +461,7 @@ export async function computeState(session: Session | null, userId: string): Pro
           stage: round.stage,
           endsAt: (swipe ? round.swipeEndsAt! : round.introEndsAt).toISOString(),
           stageMs: swipe ? SWIPE_MS : INTRO_MS,
-          partner: { firstName: partner.firstName ?? "Someone", bio: partner.bio, photos: partner.photos.map((p) => photoUrl(p.id)) },
+          partner: { id: mine === "A" ? round.userBId : round.userAId, firstName: partner.firstName ?? "Someone", bio: partner.bio, photos: partner.photos.map((p) => photoUrl(p.id)) },
           myIntro,
           partnerIntroDone: Boolean(theirIntro),
           partnerIntro: swipe ? theirIntro : null,

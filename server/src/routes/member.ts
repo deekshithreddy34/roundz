@@ -1,8 +1,12 @@
 import { Router } from "express";
+import { z } from "zod";
+import { live } from "../live/socket.js";
+import { haveMet } from "../safety.js";
 import { prisma } from "../db.js";
 import { requireMember, requireUser } from "../auth.js";
 import { computeState } from "../live/engine.js";
 import { currentSession } from "../live/sessions.js";
+import { blockedIds, isBlockedBetween } from "../safety.js";
 import { photoUrl } from "../photos/service.js";
 
 export const memberRouter = Router();
@@ -28,8 +32,9 @@ memberRouter.get("/room/state", async (_req, res) => {
 
 memberRouter.get("/matches", async (_req, res) => {
   const me = res.locals.user.id as string;
+  const hidden = await blockedIds(me);
   const matches = await prisma.match.findMany({
-    where: { OR: [{ userAId: me }, { userBId: me }] },
+    where: { OR: [{ userAId: me, userBId: { notIn: hidden } }, { userBId: me, userAId: { notIn: hidden } }] },
     include: {
       userA: { select: partnerSelect },
       userB: { select: partnerSelect },
@@ -53,7 +58,7 @@ memberRouter.get("/matches/:id/messages", async (req, res) => {
     where: { id: req.params.id },
     include: { userA: { select: partnerSelect }, userB: { select: partnerSelect } },
   });
-  if (!match || (match.userAId !== me && match.userBId !== me)) {
+  if (!match || (match.userAId !== me && match.userBId !== me) || (await isBlockedBetween(match.userAId, match.userBId))) {
     res.status(404).json({ error: "Chat not found" });
     return;
   }
@@ -63,4 +68,77 @@ memberRouter.get("/matches/:id/messages", async (req, res) => {
     take: 500,
   });
   res.json({ partner: toPartner(match.userAId === me ? match.userB : match.userA), messages });
+});
+
+/* ---------- Safety: block and report ---------- */
+
+const targetSchema = z.object({ userId: z.string().min(1) });
+
+async function block(me: string, other: string) {
+  await prisma.block.upsert({
+    where: { blockerId_blockedId: { blockerId: me, blockedId: other } },
+    create: { blockerId: me, blockedId: other },
+    update: {},
+  });
+  await live.block(me, other).catch(console.error);
+}
+
+memberRouter.post("/blocks", async (req, res) => {
+  const me = res.locals.user.id as string;
+  const body = targetSchema.safeParse(req.body);
+  if (!body.success || body.data.userId === me || !(await haveMet(me, body.data.userId))) {
+    res.status(400).json({ error: "You can only block someone you've met" });
+    return;
+  }
+  await block(me, body.data.userId);
+  res.json({ ok: true });
+});
+
+/** People I've blocked, so I can undo it. */
+memberRouter.get("/blocks", async (_req, res) => {
+  const rows = await prisma.block.findMany({
+    where: { blockerId: res.locals.user.id },
+    include: { blocked: { select: { id: true, firstName: true } } },
+    orderBy: { createdAt: "desc" },
+  });
+  res.json(rows.map((r) => ({ id: r.blocked.id, firstName: r.blocked.firstName, blockedAt: r.createdAt })));
+});
+
+memberRouter.delete("/blocks/:userId", async (req, res) => {
+  await prisma.block.deleteMany({ where: { blockerId: res.locals.user.id, blockedId: String(req.params.userId) } });
+  res.json({ ok: true });
+});
+
+const reportSchema = z.object({
+  userId: z.string().min(1),
+  reason: z.enum(["FAKE_PROFILE", "INAPPROPRIATE", "HARASSMENT", "UNDERAGE", "SPAM", "OTHER"], {
+    errorMap: () => ({ message: "Choose a reason" }),
+  }),
+  details: z.string().trim().max(1000, "Keep it under 1000 characters").optional(),
+  roundId: z.string().optional(),
+  matchId: z.string().optional(),
+});
+
+/** Reporting also blocks, so the person who reported never sees them again. */
+memberRouter.post("/reports", async (req, res) => {
+  const me = res.locals.user.id as string;
+  const body = reportSchema.safeParse(req.body);
+  if (!body.success) {
+    res.status(400).json({ error: body.error.issues[0]?.message ?? "Invalid report" });
+    return;
+  }
+  const { userId, reason, details, roundId, matchId } = body.data;
+  if (userId === me || !(await haveMet(me, userId))) {
+    res.status(400).json({ error: "You can only report someone you've met" });
+    return;
+  }
+  // Only keep a round or chat reference if it really is between these two.
+  const pair = { OR: [{ userAId: me, userBId: userId }, { userAId: userId, userBId: me }] };
+  const round = roundId ? await prisma.round.findFirst({ where: { id: roundId, ...pair }, select: { id: true } }) : null;
+  const match = matchId ? await prisma.match.findFirst({ where: { id: matchId, ...pair }, select: { id: true } }) : null;
+  await prisma.report.create({
+    data: { reporterId: me, reportedId: userId, reason, details: details || null, roundId: round?.id, matchId: match?.id },
+  });
+  await block(me, userId);
+  res.status(201).json({ ok: true });
 });

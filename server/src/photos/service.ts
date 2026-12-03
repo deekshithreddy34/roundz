@@ -1,3 +1,4 @@
+import { isBlockedBetween } from "../safety.js";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { prisma } from "../db.js";
@@ -86,6 +87,7 @@ export async function reorderPhotos(userId: string, ids: string[]) {
  */
 export async function canViewPhotosOf(viewer: { id: string; email: string }, ownerId: string): Promise<boolean> {
   if (viewer.id === ownerId || adminEmails().includes(viewer.email)) return true;
+  if (await isBlockedBetween(viewer.id, ownerId)) return false;
   const pair = { OR: [{ userAId: viewer.id, userBId: ownerId }, { userAId: ownerId, userBId: viewer.id }] };
   if (await prisma.match.findFirst({ where: pair, select: { id: true } })) return true;
   const live = await prisma.round.findFirst({ where: { ...pair, stage: { in: ["INTRO", "SWIPE"] } }, select: { id: true } });

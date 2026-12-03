@@ -5,6 +5,7 @@ import { useAuth } from "../auth";
 import { Countdown } from "../components/Countdown";
 import { NavBar } from "../components/NavBar";
 import { PhotoGallery } from "../components/PhotoGallery";
+import { SafetyButton } from "../components/SafetyDialog";
 import { HeartRain, Ring, RoomOrbit } from "../components/Art";
 import { HeartBurst3D, RoomScene3D, preload3D } from "../components/three";
 import { Stagger, StaggerItem, ease } from "../components/motion";
@@ -116,6 +117,9 @@ function IntroStage({ round, now }: { round: Round; now: number }) {
           <p className="mt-1 text-sm text-white/85">Tap the sides for more photos</p>
         </PhotoGallery>
         <p className="hand mt-3 text-center text-2xl text-ink/80">you're writing to {name}</p>
+        <div className="mt-1 flex justify-center">
+          <SafetyButton userId={round.partner.id} name={name} roundId={round.id} />
+        </div>
       </motion.div>
 
       <AnimatePresence mode="wait">
@@ -382,6 +386,9 @@ function SwipeStage({ round, now }: { round: Round; now: number }) {
           </motion.div>
         )}
         {voted && <div className="aspect-[4/5]" />}
+        <div className="mt-2 flex justify-center">
+          <SafetyButton userId={round.partner.id} name={name} roundId={round.id} />
+        </div>
       </div>
 
       <div className="space-y-5">

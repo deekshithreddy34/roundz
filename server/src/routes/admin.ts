@@ -5,6 +5,7 @@ import { requireAdmin, requireUser } from "../auth.js";
 import { themeInputSchema } from "../themes.js";
 import { clearSessionCache } from "../live/sessions.js";
 import { photoUrl, REQUIRED_PHOTOS } from "../photos/service.js";
+import { live } from "../live/socket.js";
 
 export const adminRouter = Router();
 
@@ -48,6 +49,7 @@ adminRouter.patch("/members/:id", async (req, res) => {
     res.status(400).json({ error: "Can't approve someone without 3 photos" });
     return;
   }
+  if (status === "REJECTED") await live.kick(id).catch(console.error);
   const updated = await prisma.user.update({
     where: { id },
     data: {
@@ -77,6 +79,80 @@ adminRouter.get("/stats", async (_req, res) => {
     approved: Object.fromEntries(genders.map((g) => [g, count(g, "APPROVED")])),
     pending: Object.fromEntries(genders.map((g) => [g, count(g, "PENDING")])),
   });
+});
+
+/* ---------- Reports ---------- */
+
+const reportStatus = z.enum(["OPEN", "DISMISSED", "ACTIONED"]);
+const person = { id: true, firstName: true, email: true, bio: true, status: true, photos: { orderBy: { position: "asc" as const }, select: { id: true } } };
+
+adminRouter.get("/reports", async (req, res) => {
+  const status = reportStatus.catch("OPEN").parse(req.query.status ?? "OPEN");
+  const reports = await prisma.report.findMany({
+    where: { status },
+    include: { reporter: { select: person }, reported: { select: person } },
+    orderBy: { createdAt: status === "OPEN" ? "asc" : "desc" },
+    take: 200,
+  });
+  const counts = await prisma.report.groupBy({
+    by: ["reportedId"],
+    where: { reportedId: { in: reports.map((r) => r.reportedId) } },
+    _count: { _all: true },
+  });
+  const out = await Promise.all(
+    reports.map(async (r) => {
+      // What was said, so the admin can judge: the round intros, or the last messages of their chat.
+      const round = r.roundId ? await prisma.round.findUnique({ where: { id: r.roundId }, select: { userAId: true, introA: true, introB: true } }) : null;
+      const messages = r.matchId
+        ? (await prisma.message.findMany({ where: { matchId: r.matchId }, orderBy: { createdAt: "desc" }, take: 30, select: { senderId: true, body: true, createdAt: true } })).reverse()
+        : [];
+      const fmt = (u: typeof r.reporter) => ({ ...u, photos: u.photos.map((p) => photoUrl(p.id)) });
+      return {
+        id: r.id, reason: r.reason, details: r.details, status: r.status, adminNote: r.adminNote,
+        createdAt: r.createdAt, resolvedAt: r.resolvedAt,
+        reporter: fmt(r.reporter), reported: fmt(r.reported),
+        timesReported: counts.find((c) => c.reportedId === r.reportedId)?._count._all ?? 1,
+        intros: round
+          ? [
+              { from: round.userAId, text: round.introA },
+              { from: round.userAId === r.reporterId ? r.reportedId : r.reporterId, text: round.introB },
+            ].filter((i) => i.text)
+          : [],
+        messages,
+      };
+    }),
+  );
+  res.json(out);
+});
+
+adminRouter.patch("/reports/:id", async (req, res) => {
+  const body = z
+    .object({ action: z.enum(["DISMISS", "SUSPEND", "RESOLVE"]), note: z.string().trim().max(500).optional() })
+    .safeParse(req.body);
+  if (!body.success) {
+    res.status(400).json({ error: "Choose an action" });
+    return;
+  }
+  const report = await prisma.report.findUnique({ where: { id: String(req.params.id) } });
+  if (!report) {
+    res.status(404).json({ error: "Report not found" });
+    return;
+  }
+  const { action, note } = body.data;
+  if (action === "SUSPEND") {
+    await prisma.user.update({ where: { id: report.reportedId }, data: { status: "REJECTED", reviewedAt: new Date(), reviewNote: null } });
+    await live.kick(report.reportedId).catch(console.error);
+  }
+  // Suspending closes every open report against that person.
+  await prisma.report.updateMany({
+    where: action === "SUSPEND" ? { reportedId: report.reportedId, status: "OPEN" } : { id: report.id },
+    data: { status: action === "DISMISS" ? "DISMISSED" : "ACTIONED", adminNote: note || null, resolvedAt: new Date() },
+  });
+  res.json({ ok: true });
+});
+
+adminRouter.get("/reports/count", async (_req, res) => {
+  res.json({ open: await prisma.report.count({ where: { status: "OPEN" } }) });
 });
 
 /* ---------- Themes ---------- */

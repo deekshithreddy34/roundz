@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { getSocket } from "../socket";
 import { Link } from "react-router";
 import { api } from "../api";
 import { Avatar } from "../components/Avatar";
@@ -33,7 +34,13 @@ export default function Matches() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api<MatchRow[]>("/matches").then(setMatches).catch((e) => setError(e.message));
+    const load = () => api<MatchRow[]>("/matches").then(setMatches).catch((e) => setError(e.message));
+    load();
+    const s = getSocket();
+    s.on("matches:changed", load);
+    return () => {
+      s.off("matches:changed", load);
+    };
   }, []);
 
   const fresh = matches?.filter((m) => !m.lastMessage) ?? [];

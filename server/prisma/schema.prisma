@@ -52,6 +52,10 @@ model User {
   matchesA Match[]   @relation("MatchA")
   matchesB Match[]   @relation("MatchB")
   messages Message[]
+  blocksMade     Block[]  @relation("Blocker")
+  blockedBy      Block[]  @relation("Blocked")
+  reportsMade    Report[] @relation("Reporter")
+  reportsAgainst Report[] @relation("Reported")
 
   @@index([status])
 }
@@ -165,4 +169,52 @@ model Session {
   rounds    Round[]
 
   @@index([startsAt])
+}
+
+/// One person blocking another. Either direction keeps the two apart everywhere.
+model Block {
+  blocker   User     @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockerId String
+  blocked   User     @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  blockedId String
+  createdAt DateTime @default(now())
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+enum ReportReason {
+  FAKE_PROFILE
+  INAPPROPRIATE
+  HARASSMENT
+  UNDERAGE
+  SPAM
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  DISMISSED
+  ACTIONED
+}
+
+/// A member flagging someone they met. Reviewed by an admin.
+model Report {
+  id         String       @id @default(cuid())
+  reporter   User         @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reporterId String
+  reported   User         @relation("Reported", fields: [reportedId], references: [id], onDelete: Cascade)
+  reportedId String
+  reason     ReportReason
+  details    String?
+  /// Where it happened, so the admin can see the intros or messages.
+  roundId    String?
+  matchId    String?
+  status     ReportStatus @default(OPEN)
+  adminNote  String?
+  createdAt  DateTime     @default(now())
+  resolvedAt DateTime?
+
+  @@index([status, createdAt])
+  @@index([reportedId])
 }

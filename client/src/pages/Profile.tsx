@@ -5,6 +5,7 @@ import { PhotoManager } from "../components/PhotoManager";
 import { PhotoGallery } from "../components/PhotoGallery";
 import { Portrait } from "../components/Art";
 import { BioEditor } from "../components/BioEditor";
+import { BlockedList } from "../components/BlockedList";
 
 const labels: Record<string, string> = {
   WOMAN: "Woman",
@@ -81,6 +82,14 @@ export default function Profile() {
               <h2 className="mb-5 font-display text-2xl">Bio</h2>
               <BioEditor bio={me.bio} onSaved={() => refresh()} />
             </div>
+
+            {me.status === "APPROVED" && (
+              <div className="card p-6 sm:p-8">
+                <h2 className="mb-1 font-display text-2xl">Blocked</h2>
+                <p className="mb-3 text-sm text-muted">Unblocking lets you be paired again, and reopens a chat you had.</p>
+                <BlockedList />
+              </div>
+            )}
 
             <div className="card divide-y divide-line p-0">
               {[
