@@ -36,6 +36,16 @@ model User {
   firstName    String?
   /// A few lines about themselves, shown with their photos.
   bio          String?
+  /// Where they spend their days: a college, a workplace or a spot they hang out.
+  placeKind    PlaceKind?
+  placeName    String?
+  /// placeName lower-cased with spaces squeezed, so "IIT  Delhi" and "iit delhi" match.
+  placeKey     String?
+  /// Exact location, saved from the profile page. Never sent to other members; only used for pairing
+  /// and shown to others as a rough distance band.
+  lat          Float?
+  lng          Float?
+  locationAt   DateTime?
   gender       Gender?
   interestedIn InterestedIn?
   /// When they confirmed they are 18 or older. Null until the profile is done.
@@ -58,6 +68,7 @@ model User {
   reportsAgainst Report[] @relation("Reported")
 
   @@index([status])
+  @@index([placeKey])
 }
 
 enum RoundStage {
@@ -217,4 +228,10 @@ model Report {
 
   @@index([status, createdAt])
   @@index([reportedId])
+}
+
+enum PlaceKind {
+  COLLEGE
+  WORK
+  HANGOUT
 }

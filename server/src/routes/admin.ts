@@ -23,7 +23,7 @@ adminRouter.get("/members", async (req, res) => {
       ...(status.success && status.data ? { status: status.data } : {}),
     },
     select: {
-      id: true, email: true, firstName: true, bio: true, gender: true, interestedIn: true,
+      id: true, email: true, firstName: true, bio: true, placeKind: true, placeName: true, gender: true, interestedIn: true,
       status: true, reviewNote: true, createdAt: true,
       photos: { orderBy: { position: "asc" }, select: { id: true } },
     },

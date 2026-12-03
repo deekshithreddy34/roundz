@@ -6,6 +6,8 @@ import { PhotoGallery } from "../components/PhotoGallery";
 import { Portrait } from "../components/Art";
 import { BioEditor } from "../components/BioEditor";
 import { BlockedList } from "../components/BlockedList";
+import { PlaceEditor } from "../components/PlaceEditor";
+import { LocationEditor } from "../components/LocationEditor";
 
 const labels: Record<string, string> = {
   WOMAN: "Woman",
@@ -56,7 +58,7 @@ export default function Profile() {
             <p className="text-sm font-bold text-muted">How your round partner sees you</p>
             <div className="card p-2 shadow-[var(--shadow-lift)]">
               {me.photos.length > 0 ? (
-                <PhotoGallery photos={me.photos.map((p) => p.url)} name={name} bio={me.bio}>
+                <PhotoGallery photos={me.photos.map((p) => p.url)} name={name} bio={me.bio} place={me.place}>
                   <p className="mt-1 text-sm text-white/85">Tap the sides to flip through</p>
                 </PhotoGallery>
               ) : (
@@ -81,6 +83,18 @@ export default function Profile() {
             <div className="card p-6 sm:p-8">
               <h2 className="mb-5 font-display text-2xl">Bio</h2>
               <BioEditor bio={me.bio} onSaved={() => refresh()} />
+            </div>
+
+            <div className="card p-6 sm:p-8">
+              <h2 className="mb-1 font-display text-2xl">Where you spend your days</h2>
+              <p className="mb-5 text-sm text-muted">People from the same place are paired with you first.</p>
+              <PlaceEditor place={me.place} onSaved={() => refresh()} />
+            </div>
+
+            <div className="card p-6 sm:p-8">
+              <h2 className="mb-1 font-display text-2xl">Location</h2>
+              <p className="mb-5 text-sm text-muted">Used to pair you with people nearby. Nobody sees where you are, only a rough distance like "under 5 km away".</p>
+              <LocationEditor savedAt={me.locationAt} onSaved={() => refresh()} />
             </div>
 
             {me.status === "APPROVED" && (

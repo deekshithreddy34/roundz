@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
-import { api, type Gender, type InterestedIn, type Photo, type Status, type Theme } from "../api";
+import { api, placeLead, type Gender, type InterestedIn, type Photo, type Status, type Theme } from "../api";
 import { useAuth } from "../auth";
 import { NavBar } from "../components/NavBar";
 import { SignIn } from "../components/SignIn";
@@ -13,6 +13,8 @@ type Member = {
   email: string;
   firstName: string;
   bio: string | null;
+  placeKind: "COLLEGE" | "WORK" | "HANGOUT" | null;
+  placeName: string | null;
   gender: Gender;
   interestedIn: InterestedIn;
   status: Status;
@@ -193,6 +195,7 @@ function MemberCard({ m, onDone }: { m: Member; onDone: () => void }) {
             {genderLabel[m.gender]} · wants to meet {interestLabel[m.interestedIn]}
           </p>
           <p className="truncate text-xs text-muted">{m.email}</p>
+          {m.placeName && m.placeKind && <p className="mt-1 text-sm"><span className="text-muted">{placeLead[m.placeKind]}</span> {m.placeName}</p>}
           {m.bio && <p className="mt-2 whitespace-pre-line text-sm">{m.bio}</p>}
         </div>
         <span className="shrink-0 text-xs text-muted">{new Date(m.createdAt).toLocaleDateString()}</span>

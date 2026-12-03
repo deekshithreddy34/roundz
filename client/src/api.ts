@@ -41,6 +41,9 @@ export type Me = {
   avatarUrl: string | null;
   firstName: string | null;
   bio: string | null;
+  place: Place | null;
+  /** When a location was last saved, or null. */
+  locationAt: string | null;
   gender: Gender | null;
   interestedIn: InterestedIn | null;
   profileComplete: boolean;
@@ -74,3 +77,7 @@ export type NextSession = {
   session: { id: string; startsAt: string; endsAt: string } | null;
   theme: Theme;
 };
+
+export type PlaceKind = "COLLEGE" | "WORK" | "HANGOUT";
+export type Place = { kind: PlaceKind; name: string };
+export const placeLead: Record<PlaceKind, string> = { COLLEGE: "Studies at", WORK: "Works at", HANGOUT: "Often at" };

@@ -1,10 +1,20 @@
 import { useState } from "react";
+import { placeLead, type Place } from "../api";
 
 /**
  * A photo card like dating apps use: tap the left or right side to move between photos,
  * with progress bars at the top and the name over a soft gradient.
  */
-export function PhotoGallery({ photos, name, bio, children }: { photos: string[]; name: string; bio?: string | null; children?: React.ReactNode }) {
+export function PhotoGallery({
+  photos, name, bio, place, distance, children,
+}: {
+  photos: string[];
+  name: string;
+  bio?: string | null;
+  place?: Place | null;
+  distance?: string | null;
+  children?: React.ReactNode;
+}) {
   const [i, setI] = useState(0);
   const count = photos.length;
   const current = photos[Math.min(i, count - 1)];
@@ -45,6 +55,16 @@ export function PhotoGallery({ photos, name, bio, children }: { photos: string[]
         {children}
       </div>
     </div>
+    {(place || distance) && (
+      <div className="flex flex-wrap gap-1.5 px-2 pt-3">
+        {place && (
+          <span className="rounded-[3px] border border-line px-2 py-1 text-xs">
+            <span className="text-muted">{placeLead[place.kind]}</span> <span className="font-semibold">{place.name}</span>
+          </span>
+        )}
+        {distance && <span className="rounded-[3px] border border-line px-2 py-1 text-xs text-muted">{distance}</span>}
+      </div>
+    )}
     {bio && (
       <div className="px-2 pt-4">
         <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">About {name}</p>

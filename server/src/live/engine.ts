@@ -11,6 +11,7 @@
  *   the caller sends it after the lock is released.
  */
 import { blockedIds } from "../safety.js";
+import { closeness, distanceBand } from "../nearby.js";
 import { randomUUID } from "node:crypto";
 import { Prisma, type Gender, type InterestedIn, type Round, type RoundOutcome, type RoundStage, type Session } from "@prisma/client";
 import { prisma } from "../db.js";
@@ -25,6 +26,10 @@ export type Profile = {
   gender: Gender;
   interestedIn: InterestedIn;
   avatarUrl: string | null;
+  /** For pairing people close to each other first. Kept server-side only. */
+  lat: number | null;
+  lng: number | null;
+  placeKey: string | null;
 };
 
 export type Notify = {
@@ -134,13 +139,18 @@ async function pickRoom(sid: string, user: Profile, met: Set<string>): Promise<s
       .map((id, i) => ({ id, size: Number(out[i * 2]?.[1] ?? 0), free: (out[i * 2 + 1]?.[1] as string[]) ?? [] }))
       .filter((r) => r.size < ROOM_SIZE);
     const profiles = new Map((await getProfiles(sid, [...new Set(open.flatMap((r) => r.free))])).map((p) => [p.id, p]));
-    const fits = open.find((r) =>
-      r.free.some((id) => {
+    // The room whose free people are closest to you (same place, then nearby), if anyone fits at all.
+    let best: { id: string; score: number } | null = null;
+    for (const r of open) {
+      for (const id of r.free) {
         const p = profiles.get(id);
-        return p && compatible(user, p) && !met.has(p.id);
-      }),
-    );
-    if (fits) return fits.id;
+        if (!p || met.has(p.id) || !compatible(user, p)) continue;
+        const score = closeness(user, p);
+        if (!best || score < best.score) best = { id: r.id, score };
+      }
+      if (best?.score === 0) break;
+    }
+    if (best) return best.id;
     if (open[0]) return open[0].id;
   }
   // Atomic, so people arriving together share the newest table instead of each opening their own.
@@ -224,21 +234,43 @@ export async function leaveRoom(session: Session, userId: string, n: Notify) {
 
 /* ---------------- pairing ---------------- */
 
-/** Pairs free people in a room, longest-waiting first. Call only while holding that room's lock. */
+/**
+ * Pairs free people in a room. Best pairs first: same place, then nearby, then anyone.
+ * Waiting counts too: every 45s someone waits, their pairs rank one level better, so nobody waits forever
+ * while closer pairs keep forming. Ties go to whoever has waited longest. Call only while holding that room's lock.
+ */
 async function tryPair(session: Session, roomId: string, n: Notify) {
   if (!canStartRound(session)) return;
   const sid = session.id;
-  const free = await getProfiles(sid, await redis.zrange(k.free(sid, roomId), 0, -1));
-  const taken = new Set<string>();
+  const entries = await redis.zrange(k.free(sid, roomId), 0, -1, "WITHSCORES");
+  if (entries.length < 4) return;
+  const since = new Map<string, number>();
+  for (let i = 0; i < entries.length; i += 2) since.set(entries[i]!, Number(entries[i + 1]));
+  const free = await getProfiles(sid, [...since.keys()]);
+  if (free.length < 2) return;
 
-  for (const a of free) {
-    if (taken.has(a.id)) continue;
-    const met = new Set(await redis.smembers(k.met(sid, a.id)));
-    const b = free.find((p) => !taken.has(p.id) && !met.has(p.id) && compatible(a, p));
-    if (!b) continue;
+  const mets = await Promise.all(free.map((a) => redis.smembers(k.met(sid, a.id))));
+  const now = Date.now();
+  const pairs: { a: Profile; b: Profile; rank: number; waited: number }[] = [];
+  free.forEach((a, i) => {
+    const met = new Set(mets[i]);
+    for (const b of free.slice(i + 1)) {
+      if (met.has(b.id) || !compatible(a, b)) continue;
+      const oldest = Math.min(since.get(a.id) ?? now, since.get(b.id) ?? now);
+      const waitedMs = now - oldest;
+      pairs.push({ a, b, rank: closeness(a, b) - Math.floor(waitedMs / 45_000), waited: waitedMs });
+    }
+  });
+  pairs.sort((x, y) => x.rank - y.rank || y.waited - x.waited);
+
+  const taken = new Set<string>();
+  for (const { a, b } of pairs) {
+    if (taken.has(a.id) || taken.has(b.id)) continue;
     taken.add(a.id);
     taken.add(b.id);
-    await startRound(session, roomId, a, b, n);
+    // Longer waiter is "A", so their round record reads naturally.
+    const [first, second] = (since.get(a.id) ?? 0) <= (since.get(b.id) ?? 0) ? [a, b] : [b, a];
+    await startRound(session, roomId, first, second, n);
   }
 }
 
@@ -411,7 +443,15 @@ export type RoomState = {
     stage: "INTRO" | "SWIPE";
     endsAt: string;
     stageMs: number;
-    partner: { id: string; firstName: string; bio: string | null; photos: string[] };
+    partner: {
+      id: string;
+      firstName: string;
+      bio: string | null;
+      place: { kind: "COLLEGE" | "WORK" | "HANGOUT"; name: string } | null;
+      /** A rough band like "Under 5 km away", or null if either hasn't shared a location. */
+      distance: string | null;
+      photos: string[];
+    };
     myIntro: string | null;
     partnerIntroDone: boolean;
     /** Only shown once both intros are in. */
@@ -442,8 +482,8 @@ export async function computeState(session: Session | null, userId: string): Pro
     const round = await prisma.round.findUnique({
       where: { id: roundId },
       include: {
-        userA: { select: { firstName: true, bio: true, photos } },
-        userB: { select: { firstName: true, bio: true, photos } },
+        userA: { select: { firstName: true, bio: true, placeKind: true, placeName: true, lat: true, lng: true, placeKey: true, photos } },
+        userB: { select: { firstName: true, bio: true, placeKind: true, placeName: true, lat: true, lng: true, placeKey: true, photos } },
       },
     });
     if (round && round.stage !== "DONE") {
@@ -461,7 +501,14 @@ export async function computeState(session: Session | null, userId: string): Pro
           stage: round.stage,
           endsAt: (swipe ? round.swipeEndsAt! : round.introEndsAt).toISOString(),
           stageMs: swipe ? SWIPE_MS : INTRO_MS,
-          partner: { id: mine === "A" ? round.userBId : round.userAId, firstName: partner.firstName ?? "Someone", bio: partner.bio, photos: partner.photos.map((p) => photoUrl(p.id)) },
+          partner: {
+            id: mine === "A" ? round.userBId : round.userAId,
+            firstName: partner.firstName ?? "Someone",
+            bio: partner.bio,
+            place: partner.placeKind && partner.placeName ? { kind: partner.placeKind, name: partner.placeName } : null,
+            distance: distanceBand(mine === "A" ? round.userA : round.userB, partner),
+            photos: partner.photos.map((p) => photoUrl(p.id)),
+          },
           myIntro,
           partnerIntroDone: Boolean(theirIntro),
           partnerIntro: swipe ? theirIntro : null,

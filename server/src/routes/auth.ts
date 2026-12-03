@@ -2,6 +2,7 @@ import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { OAuth2Client } from "google-auth-library";
 import { z } from "zod";
+import { placeKeyOf } from "../nearby.js";
 import { prisma } from "../db.js";
 import { adminEmails, clearSessionCookie, requireUser, setSessionCookie, signSocketToken } from "../auth.js";
 import { listPhotos, photoUrl } from "../photos/service.js";
@@ -84,6 +85,9 @@ authRouter.get("/me", requireUser, async (_req, res) => {
     avatarUrl: u.avatarUrl,
     firstName: u.firstName,
     bio: u.bio,
+    place: u.placeKind && u.placeName ? { kind: u.placeKind, name: u.placeName } : null,
+    // Only whether it's saved and when; the coordinates themselves aren't needed by the page.
+    locationAt: u.lat != null ? u.locationAt : null,
     gender: u.gender,
     interestedIn: u.interestedIn,
     profileComplete: Boolean(u.adultConfirmedAt && u.gender && u.interestedIn && u.firstName),
@@ -124,5 +128,71 @@ authRouter.put("/me/bio", requireUser, async (req, res) => {
     return;
   }
   await prisma.user.update({ where: { id: res.locals.user.id }, data: { bio: parsed.data.bio || null } });
+  res.json({ ok: true });
+});
+
+const placeSchema = z.union([
+  z.object({ kind: z.enum(["COLLEGE", "WORK", "HANGOUT"]), name: z.string().trim().min(2, "Enter the place's name").max(80) }),
+  z.object({ kind: z.null() }),
+]);
+
+/** Where you spend your days. People from the same place are paired first. */
+authRouter.put("/me/place", requireUser, async (req, res) => {
+  const parsed = placeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid place" });
+    return;
+  }
+  const p = parsed.data;
+  if (p.kind) {
+    // Reuse the spelling the first person used, so one place shows one way.
+    const existing = await prisma.user.findFirst({ where: { placeKey: placeKeyOf(p.name), placeKind: p.kind }, select: { placeName: true }, orderBy: { createdAt: "asc" } });
+    if (existing?.placeName) p.name = existing.placeName;
+  }
+  await prisma.user.update({
+    where: { id: res.locals.user.id },
+    data: p.kind
+      ? { placeKind: p.kind, placeName: p.name.replace(/\s+/g, " "), placeKey: placeKeyOf(p.name) }
+      : { placeKind: null, placeName: null, placeKey: null },
+  });
+  res.json({ ok: true });
+});
+
+/** Names other members already use, so the same place is spelled the same way. */
+authRouter.get("/places", requireUser, async (req, res) => {
+  const kind = z.enum(["COLLEGE", "WORK", "HANGOUT"]).safeParse(req.query.kind);
+  const q = typeof req.query.q === "string" ? placeKeyOf(req.query.q).slice(0, 40) : "";
+  if (!kind.success || q.length < 2) {
+    res.json([]);
+    return;
+  }
+  const rows = await prisma.user.groupBy({
+    by: ["placeName"],
+    where: { placeKind: kind.data, placeKey: { contains: q }, status: "APPROVED" },
+    _count: { _all: true },
+    orderBy: { _count: { placeName: "desc" } },
+    take: 8,
+  });
+  res.json(rows.map((r) => r.placeName).filter(Boolean));
+});
+
+const locationSchema = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+});
+
+/** Saved from the browser, with the member's permission. Never shown to anyone. */
+authRouter.put("/me/location", requireUser, async (req, res) => {
+  const parsed = locationSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "That location doesn't look right" });
+    return;
+  }
+  await prisma.user.update({ where: { id: res.locals.user.id }, data: { ...parsed.data, locationAt: new Date() } });
+  res.json({ ok: true });
+});
+
+authRouter.delete("/me/location", requireUser, async (_req, res) => {
+  await prisma.user.update({ where: { id: res.locals.user.id }, data: { lat: null, lng: null, locationAt: null } });
   res.json({ ok: true });
 });

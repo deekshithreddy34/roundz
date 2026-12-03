@@ -74,6 +74,9 @@ export function attachSockets(httpServer: HttpServer) {
       gender: user.gender!,
       interestedIn: user.interestedIn!,
       avatarUrl: user.avatarUrl,
+      lat: user.lat,
+      lng: user.lng,
+      placeKey: user.placeKey,
     };
     socket.data.user = profile;
     next();
