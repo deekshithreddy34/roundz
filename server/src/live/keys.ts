@@ -20,8 +20,8 @@ export const k = {
   met: (s: string, u: string) => `s:${s}:met:${u}`,
   /** HASH user id -> when we first saw them in a room with no connection */
   offline: (s: string) => `s:${s}:offline`,
-  /** Lock for every change to rooms and pairing in a session */
-  lock: (s: string) => `lock:s:${s}`,
+  /** Lock for pairing and ending rounds inside one room. Rooms don't wait on each other. */
+  roomLock: (s: string, r: string) => `lock:s:${s}:r:${r}`,
   /** ZSET "roundId:STAGE" -> deadline in ms. Shared by all servers. */
   deadlines: "deadlines",
 };

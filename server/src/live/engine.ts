@@ -2,7 +2,9 @@
  * The room engine. Decides who joins which room, who gets paired, and how rounds end.
  *
  * - Live state (rooms, who is free, active rounds) is in Redis, so several servers can share it.
- * - Every change to rooms and pairing runs under one Redis lock per session.
+ * - Taking a seat needs no lock: one atomic Redis script claims a seat only if the room has space.
+ *   Pairing, leaving and ending rounds run under a lock per room, so rooms never wait on each other.
+ * - Waiters on one server queue in order (FIFO) instead of polling, so nobody starves.
  * - Rounds are written to Postgres with conditional updates, so a round can only end once
  *   even if a vote and a deadline arrive at the same moment.
  * - The engine never talks to sockets. It records who needs a fresh state (Notify) and
@@ -47,17 +49,43 @@ export function compatible(a: Profile, b: Profile) {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const RELEASE = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end`;
 
+const LOCK_WAIT_MS = 15_000;
+/** Per-key queue of waiters on this server: each waits for the one before it. */
+const queues = new Map<string, Promise<void>>();
+
+/**
+ * Runs fn holding `key`. Within a server, callers take turns in arrival order; across servers,
+ * a Redis lock decides. Only the head of a server's queue ever touches Redis.
+ */
 async function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  const token = randomUUID();
   const start = Date.now();
-  while (!(await redis.set(key, token, "PX", 10_000, "NX"))) {
-    if (Date.now() - start > 5_000) throw new Error("Room is busy, try again");
-    await sleep(10);
-  }
+  const prev = queues.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const mine = new Promise<void>((r) => (release = r));
+  const tail = prev.then(() => mine);
+  queues.set(key, tail);
   try {
-    return await fn();
+    let timer: NodeJS.Timeout | undefined;
+    const timedOut = await Promise.race([
+      prev.then(() => false),
+      new Promise<boolean>((r) => (timer = setTimeout(() => r(true), LOCK_WAIT_MS))),
+    ]);
+    clearTimeout(timer);
+    if (timedOut) throw new Error("Room is busy, try again");
+
+    const token = randomUUID();
+    while (!(await redis.set(key, token, "PX", 10_000, "NX"))) {
+      if (Date.now() - start > LOCK_WAIT_MS) throw new Error("Room is busy, try again");
+      await sleep(15 + Math.random() * 20);
+    }
+    try {
+      return await fn();
+    } finally {
+      await redis.eval(RELEASE, 1, key, token);
+    }
   } finally {
-    await redis.eval(RELEASE, 1, key, token);
+    release();
+    if (queues.get(key) === tail) queues.delete(key);
   }
 }
 
@@ -84,65 +112,86 @@ const canStartRound = (session: Session) => Date.now() + INTRO_MS + SWIPE_MS <= 
 
 /* ---------------- joining and leaving ---------------- */
 
+/** Takes a seat only if the room has space (and you aren't seated already). Returns the room id, or nil. */
+const CLAIM_SEAT = `
+local seated = redis.call("hget", KEYS[3], ARGV[1])
+if seated then return seated end
+if redis.call("scard", KEYS[1]) >= tonumber(ARGV[3]) then return false end
+redis.call("sadd", KEYS[1], ARGV[1])
+redis.call("zadd", KEYS[2], ARGV[2], ARGV[1])
+redis.call("hset", KEYS[3], ARGV[1], ARGV[4])
+return ARGV[4]`;
+
+/** Prefers a room with someone free who fits; otherwise the first room with space; otherwise a new room. */
+async function pickRoom(sid: string, user: Profile, met: Set<string>): Promise<string> {
+  const roomIds = await redis.zrange(k.rooms(sid), 0, -1);
+  if (roomIds.length) {
+    const read = redis.multi();
+    for (const r of roomIds) read.scard(k.members(sid, r)).zrange(k.free(sid, r), 0, -1);
+    const out = (await read.exec()) ?? [];
+    const open = roomIds
+      .map((id, i) => ({ id, size: Number(out[i * 2]?.[1] ?? 0), free: (out[i * 2 + 1]?.[1] as string[]) ?? [] }))
+      .filter((r) => r.size < ROOM_SIZE);
+    const profiles = new Map((await getProfiles(sid, [...new Set(open.flatMap((r) => r.free))])).map((p) => [p.id, p]));
+    const fits = open.find((r) =>
+      r.free.some((id) => {
+        const p = profiles.get(id);
+        return p && compatible(user, p) && !met.has(p.id);
+      }),
+    );
+    if (fits) return fits.id;
+    if (open[0]) return open[0].id;
+  }
+  const seq = await redis.incr(k.roomSeq(sid));
+  await redis.zadd(k.rooms(sid), seq, String(seq));
+  return String(seq);
+}
+
 export async function joinRoom(session: Session, user: Profile, n: Notify): Promise<string> {
   const sid = session.id;
-  return withLock(k.lock(sid), async () => {
-    n.users.add(user.id);
-    const existing = await redis.hget(k.userRoom(sid), user.id);
-    if (existing) return existing;
+  n.users.add(user.id);
+  const already = await redis.hget(k.userRoom(sid), user.id);
+  if (already) return already;
 
-    // People you've matched with before already have a chat, so never pair you again.
-    const matches = await prisma.match.findMany({
-      where: { OR: [{ userAId: user.id }, { userBId: user.id }] },
-      select: { userAId: true, userBId: true },
-    });
-    const prior = matches.map((m) => (m.userAId === user.id ? m.userBId : m.userAId));
-    const setup = redis.multi().hset(k.profiles(sid), user.id, JSON.stringify(user));
-    if (prior.length) setup.sadd(k.met(sid, user.id), ...prior);
-    await setup.exec();
-    const met = new Set(await redis.smembers(k.met(sid, user.id)));
+  // Database and setup work happens before any lock, so it never holds anyone else up.
+  // People you've matched with before already have a chat, so never pair you again.
+  const matches = await prisma.match.findMany({
+    where: { OR: [{ userAId: user.id }, { userBId: user.id }] },
+    select: { userAId: true, userBId: true },
+  });
+  const prior = matches.map((m) => (m.userAId === user.id ? m.userBId : m.userAId));
+  const setup = redis.multi().hset(k.profiles(sid), user.id, JSON.stringify(user));
+  if (prior.length) setup.sadd(k.met(sid, user.id), ...prior);
+  await setup.exec();
+  const met = new Set(await redis.smembers(k.met(sid, user.id)));
 
-    // Prefer a room with someone free who fits; otherwise the first room with space; otherwise a new room.
-    let chosen: string | null = null;
-    let firstWithSpace: string | null = null;
-    for (const roomId of await redis.zrange(k.rooms(sid), 0, -1)) {
-      if ((await redis.scard(k.members(sid, roomId))) >= ROOM_SIZE) continue;
-      firstWithSpace ??= roomId;
-      const free = await getProfiles(sid, await redis.zrange(k.free(sid, roomId), 0, -1));
-      if (free.some((p) => compatible(user, p) && !met.has(p.id))) {
-        chosen = roomId;
-        break;
-      }
-    }
-    chosen ??= firstWithSpace;
-    if (!chosen) {
-      const seq = await redis.incr(k.roomSeq(sid));
-      chosen = String(seq);
-      await redis.zadd(k.rooms(sid), seq, chosen);
-    }
+  // No lock for seating: pick a room from a snapshot, then claim the seat atomically in Redis.
+  // If the room filled up in the meantime, look again. Nobody waits on anybody else.
+  let chosen: string | null = null;
+  for (let attempt = 0; attempt < 20 && !chosen; attempt++) {
+    const pick = await pickRoom(sid, user, met);
+    chosen = (await redis.eval(CLAIM_SEAT, 3, k.members(sid, pick), k.free(sid, pick), k.userRoom(sid), user.id, Date.now(), ROOM_SIZE, pick)) as string | null;
+  }
+  if (!chosen) throw new Error("Room is busy, try again");
 
-    await redis
-      .multi()
-      .sadd(k.members(sid, chosen), user.id)
-      .zadd(k.free(sid, chosen), Date.now(), user.id)
-      .hset(k.userRoom(sid), user.id, chosen)
-      .exec();
-    await expireLater(session, [
-      k.rooms(sid), k.roomSeq(sid), k.members(sid, chosen), k.free(sid, chosen),
-      k.userRoom(sid), k.userRound(sid), k.profiles(sid), k.met(sid, user.id), k.offline(sid),
-    ]);
-
+  await expireLater(session, [
+    k.rooms(sid), k.roomSeq(sid), k.members(sid, chosen), k.free(sid, chosen),
+    k.userRoom(sid), k.userRound(sid), k.profiles(sid), k.met(sid, user.id), k.offline(sid),
+  ]);
+  await withLock(k.roomLock(sid, chosen), async () => {
     await notifyRoom(sid, chosen, n);
     await tryPair(session, chosen, n);
-    return chosen;
   });
+  return chosen;
 }
 
 export async function leaveRoom(session: Session, userId: string, n: Notify) {
   const sid = session.id;
-  await withLock(k.lock(sid), async () => {
+  const seatedIn = await redis.hget(k.userRoom(sid), userId);
+  if (!seatedIn) return;
+  await withLock(k.roomLock(sid, seatedIn), async () => {
     const roomId = await redis.hget(k.userRoom(sid), userId);
-    if (!roomId) return;
+    if (roomId !== seatedIn) return;
     const roundId = await redis.hget(k.userRound(sid), userId);
 
     await redis
@@ -165,7 +214,7 @@ export async function leaveRoom(session: Session, userId: string, n: Notify) {
 
 /* ---------------- pairing ---------------- */
 
-/** Pairs free people in a room, longest-waiting first. Call only while holding the session lock. */
+/** Pairs free people in a room, longest-waiting first. Call only while holding that room's lock. */
 async function tryPair(session: Session, roomId: string, n: Notify) {
   if (!canStartRound(session)) return;
   const sid = session.id;
@@ -206,7 +255,7 @@ async function startRound(session: Session, roomId: string, a: Profile, b: Profi
 
 /**
  * Ends a round once. `from` is the stage(s) it must still be in, so a late deadline
- * can't end a round that has already moved on. Call only while holding the session lock.
+ * can't end a round that has already moved on. Call only while holding the round's room lock.
  */
 async function finishRound(
   session: Session,
@@ -306,7 +355,7 @@ export async function vote(session: Session, userId: string, choice: "LIKE" | "P
   const fresh = await prisma.round.findUnique({ where: { id: round.id } });
   if (fresh?.voteA && fresh.voteB) {
     const outcome = fresh.voteA === "LIKE" && fresh.voteB === "LIKE" ? "MATCH" : "NO_MATCH";
-    await withLock(k.lock(session.id), async () => {
+    await withLock(k.roomLock(session.id, round.roomId), async () => {
       await redis.zrem(k.deadlines, `${round.id}:SWIPE`);
       await finishRound(session, fresh, outcome, ["SWIPE"], n);
     });
@@ -317,7 +366,7 @@ export async function vote(session: Session, userId: string, choice: "LIKE" | "P
 export async function expireRound(roundId: string, stage: RoundStage, n: Notify) {
   const round = await prisma.round.findUnique({ where: { id: roundId }, include: { session: true } });
   if (!round || round.stage !== stage) return;
-  await withLock(k.lock(round.sessionId), () => finishRound(round.session, round, "EXPIRED", [stage], n));
+  await withLock(k.roomLock(round.sessionId, round.roomId), () => finishRound(round.session, round, "EXPIRED", [stage], n));
 }
 
 /* ---------------- state ---------------- */

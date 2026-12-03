@@ -44,6 +44,9 @@ const onError: ErrorRequestHandler = (err, _req, res, _next) => {
 };
 app.use(onError);
 
+// A failed request (e.g. Redis or the database briefly unreachable) should never take the whole server down.
+process.on("unhandledRejection", (err) => console.error("[unhandled]", err));
+
 const server = createServer(app);
 attachSockets(server);
 
