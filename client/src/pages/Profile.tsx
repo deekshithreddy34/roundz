@@ -1,0 +1,102 @@
+import { Link } from "react-router";
+import { useAuth } from "../auth";
+import { NavBar } from "../components/NavBar";
+import { PhotoManager } from "../components/PhotoManager";
+import { PhotoGallery } from "../components/PhotoGallery";
+import { Portrait } from "../components/Art";
+
+const labels: Record<string, string> = {
+  WOMAN: "Woman",
+  MAN: "Man",
+  NON_BINARY: "Non-binary",
+  WOMEN: "Women",
+  MEN: "Men",
+  EVERYONE: "Everyone",
+};
+const statusText: Record<string, string> = {
+  APPROVED: "Approved member",
+  PENDING: "In review",
+  CHANGES_REQUESTED: "Photos need an update",
+  REJECTED: "Not approved",
+};
+
+export default function Profile() {
+  const { me, loading, refresh, logout } = useAuth();
+  if (loading) return null;
+  if (!me) {
+    return (
+      <div className="page-glow min-h-screen">
+        <NavBar />
+        <div className="card mx-auto mt-16 max-w-sm space-y-4 p-8 text-center">
+          <h1 className="font-display text-3xl">Sign in first</h1>
+          <Link to="/#join" className="btn-primary w-full">
+            Go to sign in
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const name = me.firstName ?? "You";
+
+  return (
+    <div className="page-glow min-h-screen pb-28 md:pb-16">
+      <NavBar />
+      <main className="mx-auto max-w-5xl px-5 pt-8 sm:px-8">
+        <div className="mb-8 space-y-1">
+          <p className="eyebrow">Your profile</p>
+          <h1 className="font-display text-5xl tracking-tight">{name}</h1>
+        </div>
+
+        <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+          {/* Preview */}
+          <section className="space-y-4 lg:sticky lg:top-28">
+            <p className="text-sm font-bold text-muted">How your round partner sees you</p>
+            <div className="card p-2 shadow-[var(--shadow-lift)]">
+              {me.photos.length > 0 ? (
+                <PhotoGallery photos={me.photos.map((p) => p.url)} name={name}>
+                  <p className="mt-1 text-sm text-white/85">Tap the sides to flip through</p>
+                </PhotoGallery>
+              ) : (
+                <div className="relative overflow-hidden rounded-theme">
+                  <Portrait seed={3} className="aspect-[4/5] w-full opacity-40" />
+                  <p className="absolute inset-0 grid place-items-center p-8 text-center font-semibold text-muted">Add a photo to see your preview</p>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Editing */}
+          <section className="space-y-6">
+            <div className="card p-6 sm:p-8">
+              <h2 className="mb-5 font-display text-2xl">Photos</h2>
+              <PhotoManager photos={me.photos} onChange={() => refresh()} />
+              {me.status === "APPROVED" && me.photos.length < 3 && (
+                <p className="mt-4 rounded-soft bg-pastel-2 p-4 text-sm font-medium">You need 3 photos to join a room.</p>
+              )}
+            </div>
+
+            <div className="card divide-y divide-line p-0">
+              {[
+                ["Status", statusText[me.status] ?? me.status],
+                ["I am a", me.gender ? labels[me.gender] : "—"],
+                ["I'd like to meet", me.interestedIn ? labels[me.interestedIn] : "—"],
+                ["Signed in as", me.email],
+              ].map(([k, v]) => (
+                <div key={k} className="flex items-center justify-between gap-4 px-6 py-4 text-sm">
+                  <span className="text-muted">{k}</span>
+                  <span className="truncate font-semibold">{v}</span>
+                </div>
+              ))}
+              <div className="px-6 py-4">
+                <button onClick={logout} className="text-sm font-semibold text-accent hover:underline">
+                  Sign out
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  );
+}

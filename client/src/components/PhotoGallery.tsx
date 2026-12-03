@@ -1,0 +1,48 @@
+import { useState } from "react";
+
+/**
+ * A photo card like dating apps use: tap the left or right side to move between photos,
+ * with progress bars at the top and the name over a soft gradient.
+ */
+export function PhotoGallery({ photos, name, children }: { photos: string[]; name: string; children?: React.ReactNode }) {
+  const [i, setI] = useState(0);
+  const count = photos.length;
+  const current = photos[Math.min(i, count - 1)];
+
+  return (
+    <div className="relative aspect-[4/5] w-full overflow-hidden rounded-theme bg-tint">
+      {current ? (
+        <img key={current} src={current} alt={`${name}, photo ${i + 1} of ${count}`} draggable={false} className="size-full select-none object-cover" />
+      ) : (
+        <div className="grid size-full place-items-center font-display text-7xl text-accent/40">{name.slice(0, 1)}</div>
+      )}
+
+      {count > 1 && (
+        <>
+          <div className="absolute inset-x-3 top-3 flex gap-1.5" aria-hidden>
+            {photos.map((p, n) => (
+              <span key={p} className={`h-1 flex-1 rounded-full ${n === i ? "bg-white" : "bg-white/45"}`} />
+            ))}
+          </div>
+          <button
+            type="button"
+            aria-label="Previous photo"
+            onClick={() => setI((v) => Math.max(0, v - 1))}
+            className="absolute inset-y-0 left-0 w-1/3 cursor-w-resize"
+          />
+          <button
+            type="button"
+            aria-label="Next photo"
+            onClick={() => setI((v) => Math.min(count - 1, v + 1))}
+            className="absolute inset-y-0 right-0 w-1/3 cursor-e-resize"
+          />
+        </>
+      )}
+
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 via-black/20 to-transparent px-5 pb-5 pt-20 text-white">
+        <p className="font-display text-3xl">{name}</p>
+        {children}
+      </div>
+    </div>
+  );
+}

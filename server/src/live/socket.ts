@@ -1,0 +1,199 @@
+import type { Server as HttpServer } from "node:http";
+import { Server, type Socket } from "socket.io";
+import { createAdapter } from "@socket.io/redis-adapter";
+import { z } from "zod";
+import type { RoundStage } from "@prisma/client";
+import { prisma } from "../db.js";
+import { createRedis, redis } from "../redis.js";
+import { COOKIE, isReadyMember, readCookie, verifyToken } from "../auth.js";
+import { k } from "./keys.js";
+import { INTRO_MAX_CHARS, RECONNECT_GRACE_MS } from "./config.js";
+import { currentSession, isLive } from "./sessions.js";
+import {
+  computeState, expireRound, joinRoom, leaveRoom, newNotify, submitIntro, vote,
+  type Notify, type Profile,
+} from "./engine.js";
+
+type Ack = (res: { ok: boolean; error?: string }) => void;
+
+const userRoom = (id: string) => `u:${id}`;
+
+export function attachSockets(httpServer: HttpServer) {
+  // CLIENT_ORIGIN: the website's address when it's served from another domain (e.g. Vercel).
+  const origins = (process.env.CLIENT_ORIGIN ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const io = new Server(httpServer, { serveClient: false, cors: origins.length ? { origin: origins, credentials: true } : undefined });
+  const pub = createRedis();
+  io.adapter(createAdapter(pub, pub.duplicate()));
+
+  /** Sends fresh state and events to everyone an engine call affected. */
+  async function flush(n: Notify) {
+    const session = await currentSession();
+    const states = await Promise.all([...n.users].map(async (uid) => [uid, await computeState(session, uid)] as const));
+    // Results first, so "It's a match" arrives before the next round starts.
+    for (const e of n.events) io.to(userRoom(e.userId)).emit(e.name, e.payload);
+    for (const [uid, state] of states) io.to(userRoom(uid)).emit("state", state);
+  }
+
+  async function run(fn: (n: Notify) => Promise<void>) {
+    const n = newNotify();
+    await fn(n);
+    await flush(n);
+  }
+
+  /* ----- who can connect: approved members with a finished profile ----- */
+  io.use(async (socket, next) => {
+    const fromAuth = typeof socket.handshake.auth?.token === "string" ? socket.handshake.auth.token : "";
+    const userId = verifyToken(fromAuth || (readCookie(socket.handshake.headers.cookie, COOKIE) ?? ""));
+    const user = userId ? await prisma.user.findUnique({ where: { id: userId } }) : null;
+    if (!user || !(await isReadyMember(user))) {
+      next(new Error("not_allowed"));
+      return;
+    }
+    const profile: Profile = {
+      id: user.id,
+      firstName: user.firstName!,
+      gender: user.gender!,
+      interestedIn: user.interestedIn!,
+      avatarUrl: user.avatarUrl,
+    };
+    socket.data.user = profile;
+    next();
+  });
+
+  /*
+   * ----- presence: people with no connection leave their room after a grace period -----
+   * Checked against Redis and every server's sockets, not in-memory timers,
+   * so it still works after a restart or deploy, and across several servers.
+   */
+  async function sweepPresence() {
+    const session = await currentSession();
+    if (!session) return;
+    const sid = session.id;
+    const inRooms = await redis.hkeys(k.userRoom(sid));
+    if (inRooms.length === 0) return;
+    const online = new Set((await io.fetchSockets()).map((s) => (s.data.user as Profile).id));
+    const now = Date.now();
+    for (const uid of inRooms) {
+      if (online.has(uid)) {
+        await redis.hdel(k.offline(sid), uid);
+        continue;
+      }
+      const since = await redis.hget(k.offline(sid), uid);
+      if (!since) {
+        await redis.hset(k.offline(sid), uid, now);
+      } else if (now - Number(since) > RECONNECT_GRACE_MS) {
+        await redis.hdel(k.offline(sid), uid);
+        await run((n) => leaveRoom(session, uid, n));
+      }
+    }
+  }
+
+  let sweepingPresence = false;
+  setInterval(async () => {
+    if (sweepingPresence) return;
+    sweepingPresence = true;
+    await sweepPresence().catch(console.error);
+    sweepingPresence = false;
+  }, 5_000);
+
+  /** Wraps a handler: runs it, answers the client's ack, and never crashes the socket. */
+  function handle<T>(socket: Socket, schema: z.ZodType<T>, fn: (data: T, user: Profile, n: Notify) => Promise<void>) {
+    return async (raw: unknown, ack?: Ack) => {
+      const parsed = schema.safeParse(raw ?? {});
+      if (!parsed.success) {
+        ack?.({ ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" });
+        return;
+      }
+      try {
+        await run((n) => fn(parsed.data, socket.data.user, n));
+        ack?.({ ok: true });
+      } catch (err) {
+        console.error(err);
+        ack?.({ ok: false, error: err instanceof Error ? err.message : "Something went wrong" });
+      }
+    };
+  }
+
+  io.on("connection", async (socket) => {
+    const user: Profile = socket.data.user;
+    socket.join(userRoom(user.id));
+    socket.emit("state", await computeState(await currentSession(), user.id));
+
+    socket.on(
+      "room:join",
+      handle(socket, z.object({}), async (_d, u, n) => {
+        const session = await currentSession();
+        if (!session || !isLive(session)) throw new Error("The session isn't open right now");
+        await joinRoom(session, u, n);
+      }),
+    );
+
+    socket.on(
+      "room:leave",
+      handle(socket, z.object({}), async (_d, u, n) => {
+        const session = await currentSession();
+        if (session) await leaveRoom(session, u.id, n);
+      }),
+    );
+
+    socket.on(
+      "round:intro",
+      handle(
+        socket,
+        z.object({ text: z.string().trim().min(1, "Write something first").max(INTRO_MAX_CHARS) }),
+        async (d, u, n) => {
+          const session = await currentSession();
+          if (session) await submitIntro(session, u.id, d.text, n);
+        },
+      ),
+    );
+
+    socket.on(
+      "round:vote",
+      handle(socket, z.object({ choice: z.enum(["LIKE", "PASS"]) }), async (d, u, n) => {
+        const session = await currentSession();
+        if (session) await vote(session, u.id, d.choice, n);
+      }),
+    );
+
+    /* ----- chat ----- */
+    socket.on("chat:send", async (raw: unknown, ack?: Ack) => {
+      const parsed = z.object({ matchId: z.string(), body: z.string().trim().min(1).max(2000) }).safeParse(raw);
+      if (!parsed.success) {
+        ack?.({ ok: false, error: "Message can't be empty" });
+        return;
+      }
+      const match = await prisma.match.findUnique({ where: { id: parsed.data.matchId } });
+      if (!match || (match.userAId !== user.id && match.userBId !== user.id)) {
+        ack?.({ ok: false, error: "Chat not found" });
+        return;
+      }
+      const message = await prisma.message.create({
+        data: { matchId: match.id, senderId: user.id, body: parsed.data.body },
+      });
+      io.to([userRoom(match.userAId), userRoom(match.userBId)]).emit("chat:message", message);
+      ack?.({ ok: true });
+    });
+  });
+
+  /* ----- deadlines: any server may pick one up, but ZREM lets only one handle it ----- */
+  let sweeping = false;
+  setInterval(async () => {
+    if (sweeping) return;
+    sweeping = true;
+    try {
+      const due = await redis.zrangebyscore(k.deadlines, 0, Date.now(), "LIMIT", 0, 50);
+      for (const member of due) {
+        if ((await redis.zrem(k.deadlines, member)) !== 1) continue;
+        const [roundId, stage] = member.split(":") as [string, RoundStage];
+        await run((n) => expireRound(roundId, stage, n)).catch(console.error);
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      sweeping = false;
+    }
+  }, 500);
+
+  return io;
+}

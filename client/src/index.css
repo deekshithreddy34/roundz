@@ -1,0 +1,382 @@
+@import "tailwindcss";
+
+/*
+  Design system: "Letters"
+  ------------------------
+  The product is correspondence: you write first, intros arrive sealed, and a mutual yes is
+  sealed in wax. So the interface is stationery: paper, ink, postmarks, stamps and handwriting.
+
+  Every colour still comes from the weekly theme's tokens (see theme.tsx), so a new theme
+  re-inks the whole product while layout and controls stay exactly where they are.
+
+  Palette roles
+    bg / surface / ink / muted   desk, paper, ink, pencil
+    accent                       the week's ink colour (buttons, focus, active states)
+    like                         wax pink, reserved for love: seals, hearts, Like, unread dots
+    tint                         a wash of ink, for quiet fills
+    pastel-1..4                  soft paper colours for illustrations
+*/
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-ink: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
+  --color-accent-ink: var(--accent-text);
+  --color-like: var(--like);
+  --color-like-2: var(--like-2);
+  --color-pass: var(--pass);
+  --color-tint: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  --color-line: color-mix(in srgb, var(--text) 13%, transparent);
+  --color-pastel-1: color-mix(in srgb, var(--accent) 10%, #f6efe2);
+  --color-pastel-2: #f4e6c4;
+  --color-pastel-3: #dfe8dc;
+  --color-pastel-4: #e3e2ee;
+  --radius-theme: var(--radius);
+  --radius-soft: calc(var(--radius) * 0.7);
+  --radius-xl2: calc(var(--radius) * 1.6);
+  --font-display: var(--font-display);
+  --font-body: var(--font-body);
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-hand: "Caveat", "Segoe Print", cursive;
+  /* Paper casts a short, crisp shadow, not a soft glow. */
+  --shadow-soft: 0 1px 0 rgb(40 30 15 / 0.05), 0 2px 3px rgb(40 30 15 / 0.06), 0 10px 22px -12px rgb(40 30 15 / 0.22);
+  --shadow-lift: 0 1px 0 rgb(40 30 15 / 0.05), 0 4px 8px rgb(40 30 15 / 0.07), 0 28px 48px -18px rgb(40 30 15 / 0.32);
+  --shadow-accent: 0 2px 0 color-mix(in srgb, var(--accent) 70%, #000);
+  --shadow-love: 0 3px 10px color-mix(in srgb, var(--like) 40%, transparent);
+  --animate-pop: pop 280ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  --animate-rise: rise 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+:root {
+  /* Default look, "Letters": cream paper on a warm desk, blue-black ink, pink wax. */
+  --bg: #ebe4d6;
+  --surface: #fbf8f1;
+  --text: #22303c;
+  --muted: #66707a;
+  --accent: #2f5d7c;
+  --accent-text: #fbf8f1;
+  --like: #e0365e;
+  --pass: #8d8a83;
+  --radius: 6px;
+  --font-display: "Newsreader", Georgia, serif;
+  --font-body: "Instrument Sans", system-ui, sans-serif;
+  --accent-2: color-mix(in oklab, var(--accent) 80%, #ffffff);
+  /* Ink is flat. Kept as a variable so older components that ask for "the gradient" get ink. */
+  --grad: linear-gradient(var(--accent), var(--accent));
+  /* Wax: a lit dome of the love colour. */
+  --like-2: color-mix(in oklab, var(--like) 62%, #ff9f6b);
+  --grad-love: radial-gradient(circle at 34% 28%, color-mix(in oklab, var(--like) 55%, #fff) 0%, var(--like) 42%, color-mix(in oklab, var(--like) 72%, #000) 100%);
+  /* Fine paper grain, drawn once as SVG noise. */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .25 0 0 0 0 .2 0 0 0 0 .12 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.35'/%3E%3C/svg%3E");
+  color-scheme: light;
+}
+
+html,
+body {
+  overflow-x: clip;
+}
+
+body {
+  background-color: var(--bg);
+  background-image: var(--grain);
+  color: var(--text);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  transition: background-color 300ms ease, color 300ms ease;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+/* The desk: grain plus a faint lamp-light falloff toward the corners. */
+.page-glow {
+  background:
+    radial-gradient(70% 55% at 50% 0%, color-mix(in srgb, #fff 35%, transparent), transparent 70%),
+    radial-gradient(120% 90% at 50% 40%, transparent 55%, color-mix(in srgb, var(--text) 7%, transparent)),
+    var(--grain),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+/* ---------- type ---------- */
+
+/* Display type: the letter's voice. Italic words are what a person would underline. */
+.display-em {
+  font-style: italic;
+  font-weight: 400;
+}
+
+@utility font-mono {
+  font-family: var(--font-mono);
+}
+
+/* Handwritten notes in the margins. */
+@utility hand {
+  font-family: var(--font-hand);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/* Small uppercase postal label above section titles. */
+@utility eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+  &::before { content: ""; width: 1.5rem; height: 1px; background: currentColor; opacity: 0.6; }
+}
+
+/* ---------- paper ---------- */
+
+@utility card {
+  background-color: var(--surface);
+  background-image: var(--grain);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-soft);
+  border: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+/* A sheet with ruled lines, for writing on. */
+@utility ruled {
+  background-color: var(--surface);
+  background-image: repeating-linear-gradient(to bottom, transparent 0 calc(1.9rem - 1px), color-mix(in srgb, var(--accent) 20%, transparent) calc(1.9rem - 1px) 1.9rem);
+  background-attachment: local;
+  line-height: 1.9rem;
+}
+
+/* Bars and overlays: paper with the desk faintly showing through. */
+@utility glass {
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+@utility bg-grad {
+  background-image: var(--grad);
+}
+
+@utility text-grad {
+  color: var(--accent);
+}
+
+/* Wax. The only pink in the interface. */
+@utility bg-love {
+  background-image: var(--grad-love);
+}
+
+@utility text-love {
+  color: var(--like);
+}
+
+/* A pink wax seal: a slightly irregular dome with a pressed inner ring. */
+@utility wax {
+  position: relative;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background-image: var(--grad-love);
+  border-radius: 47% 53% 50% 50% / 52% 46% 54% 48%;
+  box-shadow:
+    inset 0 -3px 6px rgb(0 0 0 / 0.28),
+    inset 0 3px 4px rgb(255 255 255 / 0.35),
+    0 3px 10px color-mix(in srgb, var(--like) 35%, transparent);
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 16%;
+    border-radius: 50%;
+    border: 1.5px solid rgb(255 255 255 / 0.32);
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.2);
+  }
+}
+
+/* A postage stamp: paper with a perforated edge (dots in the desk colour). */
+@utility stamp {
+  display: inline-block;
+  background: var(--surface);
+  padding: 4px;
+  border: 5px dotted var(--bg);
+  outline: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  outline-offset: -5px;
+  filter: drop-shadow(0 2px 3px rgb(40 30 15 / 0.18));
+}
+
+/* A round postmark, inked in the week's colour. */
+@utility postmark {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  outline: 1px solid currentColor;
+  outline-offset: 3px;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-align: center;
+  line-height: 1.3;
+}
+
+/* Label tags: typed, not pill-shaped. */
+@utility chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border-radius: 3px;
+  background: var(--surface);
+  padding: 0.35rem 0.65rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+/* Little notes pinned to illustrations, written by hand. */
+@utility sticker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 2px;
+  background: #fffaf0;
+  padding: 0.35rem 0.8rem 0.45rem;
+  font-family: var(--font-hand);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+  color: var(--text);
+  box-shadow: var(--shadow-lift);
+  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+/* ---------- controls ---------- */
+
+/* An inked stamp of a button: flat ink, square-ish, pressed edge underneath. */
+@utility btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  border-radius: calc(var(--radius) * 0.8);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  padding: 0.85rem 1.5rem;
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--accent) 65%, #000), 0 8px 18px -8px color-mix(in srgb, var(--accent) 60%, transparent);
+  transition: transform 140ms ease, box-shadow 140ms ease, opacity 140ms ease;
+  &:hover { transform: translateY(-1px); box-shadow: 0 3px 0 color-mix(in srgb, var(--accent) 65%, #000), 0 12px 22px -8px color-mix(in srgb, var(--accent) 60%, transparent); }
+  &:active { transform: translateY(2px); box-shadow: 0 0 0 color-mix(in srgb, var(--accent) 65%, #000); }
+  &:disabled { opacity: 0.4; box-shadow: none; transform: none; cursor: not-allowed; }
+}
+
+@utility btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: calc(var(--radius) * 0.8);
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+  padding: 0.85rem 1.4rem;
+  border: 1px solid color-mix(in srgb, var(--text) 28%, transparent);
+  transition: background-color 150ms ease, border-color 150ms ease;
+  &:hover { background: color-mix(in srgb, var(--surface) 70%, transparent); border-color: var(--text); }
+}
+
+@utility btn-soft {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: calc(var(--radius) * 0.8);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--accent);
+  font-weight: 600;
+  padding: 0.85rem 1.4rem;
+  transition: background-color 150ms ease;
+  &:hover { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+}
+
+@utility field {
+  width: 100%;
+  border-radius: calc(var(--radius) * 0.7);
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+  border-bottom-width: 2px;
+  padding: 0.85rem 1rem;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+  &::placeholder { color: color-mix(in srgb, var(--muted) 75%, transparent); font-style: italic; }
+  &:hover { border-color: color-mix(in srgb, var(--text) 28%, transparent); }
+  &:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* ---------- motion ---------- */
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); }
+  50% { transform: translateY(-8px) rotate(var(--r, 0deg)); }
+}
+@keyframes pop {
+  0% { transform: scale(0.85); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes rise {
+  0% { transform: translateY(18px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+@keyframes radar {
+  0% { transform: scale(0.6); opacity: 0.7; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+@keyframes spin-slow {
+  to { transform: rotate(360deg); }
+}
+@keyframes heart-fall {
+  0% { transform: translateY(-10vh) rotate(0deg); opacity: 0; }
+  10% { opacity: 1; }
+  100% { transform: translateY(110vh) rotate(var(--spin, 200deg)); opacity: 0.9; }
+}
+@keyframes beat {
+  0%, 100% { transform: scale(1); }
+  15% { transform: scale(1.15); }
+  30% { transform: scale(1); }
+  45% { transform: scale(1.1); }
+}
+@keyframes dash {
+  to { stroke-dashoffset: -24; }
+}
+
+.animate-float { animation: float 6s ease-in-out infinite; }
+.animate-radar { animation: radar 2.4s ease-out infinite; }
+.animate-spin-slow { animation: spin-slow 40s linear infinite; }
+.animate-beat { animation: beat 1.6s ease-in-out infinite; }
+.animate-dash { animation: dash 1.2s linear infinite; }
+.heart-fall { animation: heart-fall var(--dur, 4s) linear var(--delay, 0s) forwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float, .animate-radar, .animate-spin-slow, .animate-beat, .animate-dash, .heart-fall,
+  .animate-pop, .animate-rise { animation: none !important; }
+}
+
+/* Hide scrollbars on horizontal carousels, keep them scrollable. */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
