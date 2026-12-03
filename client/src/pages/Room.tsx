@@ -112,7 +112,7 @@ function IntroStage({ round, now }: { round: Round; now: number }) {
         transition={{ type: "spring", stiffness: 110, damping: 16 }}
         className="card p-3 pb-4 shadow-[var(--shadow-lift)]"
       >
-        <PhotoGallery photos={round.partner.photos} name={name}>
+        <PhotoGallery photos={round.partner.photos} name={name} bio={round.partner.bio}>
           <p className="mt-1 text-sm text-white/85">Tap the sides for more photos</p>
         </PhotoGallery>
         <p className="hand mt-3 text-center text-2xl text-ink/80">you're writing to {name}</p>
@@ -371,7 +371,7 @@ function SwipeStage({ round, now }: { round: Round; now: number }) {
             animate={{ scale: 1, opacity: 1 }}
             className="card relative cursor-grab touch-pan-y select-none overflow-hidden p-3 pb-4 shadow-[var(--shadow-lift)]"
           >
-            <PhotoGallery photos={round.partner.photos} name={name} />
+            <PhotoGallery photos={round.partner.photos} name={name} bio={round.partner.bio} />
             <div className="px-3 pb-3 pt-4 md:hidden">{theirIntro}</div>
             <motion.span style={{ opacity: likeOpacity }} className="pointer-events-none absolute left-7 top-9 -rotate-12">
               <WaxSeal size={96} />

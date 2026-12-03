@@ -13,7 +13,7 @@ import { motion } from "motion/react";
 type MatchRow = {
   id: string;
   createdAt: string;
-  partner: { id: string; firstName: string | null; photos: string[] };
+  partner: { id: string; firstName: string | null; bio: string | null; photos: string[] };
   lastMessage: { body: string; senderId: string; createdAt: string } | null;
 };
 

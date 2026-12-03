@@ -47,7 +47,7 @@ export type RoomState = {
     stage: "INTRO" | "SWIPE";
     endsAt: string;
     stageMs: number;
-    partner: { firstName: string; photos: string[] };
+    partner: { firstName: string; bio: string | null; photos: string[] };
     myIntro: string | null;
     partnerIntroDone: boolean;
     partnerIntro: string | null;

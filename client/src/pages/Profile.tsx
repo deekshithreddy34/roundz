@@ -4,6 +4,7 @@ import { NavBar } from "../components/NavBar";
 import { PhotoManager } from "../components/PhotoManager";
 import { PhotoGallery } from "../components/PhotoGallery";
 import { Portrait } from "../components/Art";
+import { BioEditor } from "../components/BioEditor";
 
 const labels: Record<string, string> = {
   WOMAN: "Woman",
@@ -54,7 +55,7 @@ export default function Profile() {
             <p className="text-sm font-bold text-muted">How your round partner sees you</p>
             <div className="card p-2 shadow-[var(--shadow-lift)]">
               {me.photos.length > 0 ? (
-                <PhotoGallery photos={me.photos.map((p) => p.url)} name={name}>
+                <PhotoGallery photos={me.photos.map((p) => p.url)} name={name} bio={me.bio}>
                   <p className="mt-1 text-sm text-white/85">Tap the sides to flip through</p>
                 </PhotoGallery>
               ) : (
@@ -74,6 +75,11 @@ export default function Profile() {
               {me.status === "APPROVED" && me.photos.length < 3 && (
                 <p className="mt-4 rounded-soft bg-pastel-2 p-4 text-sm font-medium">You need 3 photos to join a room.</p>
               )}
+            </div>
+
+            <div className="card p-6 sm:p-8">
+              <h2 className="mb-5 font-display text-2xl">Bio</h2>
+              <BioEditor bio={me.bio} onSaved={() => refresh()} />
             </div>
 
             <div className="card divide-y divide-line p-0">

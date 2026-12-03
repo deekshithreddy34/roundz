@@ -40,6 +40,7 @@ export type Me = {
   email: string;
   avatarUrl: string | null;
   firstName: string | null;
+  bio: string | null;
   gender: Gender | null;
   interestedIn: InterestedIn | null;
   profileComplete: boolean;

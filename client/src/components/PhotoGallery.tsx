@@ -4,12 +4,13 @@ import { useState } from "react";
  * A photo card like dating apps use: tap the left or right side to move between photos,
  * with progress bars at the top and the name over a soft gradient.
  */
-export function PhotoGallery({ photos, name, children }: { photos: string[]; name: string; children?: React.ReactNode }) {
+export function PhotoGallery({ photos, name, bio, children }: { photos: string[]; name: string; bio?: string | null; children?: React.ReactNode }) {
   const [i, setI] = useState(0);
   const count = photos.length;
   const current = photos[Math.min(i, count - 1)];
 
   return (
+    <div>
     <div className="relative aspect-[4/5] w-full overflow-hidden rounded-theme bg-tint">
       {current ? (
         <img key={current} src={current} alt={`${name}, photo ${i + 1} of ${count}`} draggable={false} className="size-full select-none object-cover" />
@@ -43,6 +44,13 @@ export function PhotoGallery({ photos, name, children }: { photos: string[]; nam
         <p className="font-display text-3xl">{name}</p>
         {children}
       </div>
+    </div>
+    {bio && (
+      <div className="px-2 pt-4">
+        <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">About {name}</p>
+        <p className="mt-1.5 whitespace-pre-line text-[15px] leading-relaxed">{bio}</p>
+      </div>
+    )}
     </div>
   );
 }

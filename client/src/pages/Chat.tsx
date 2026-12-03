@@ -9,7 +9,7 @@ import { getSocket, send } from "../socket";
 import { AnimatePresence, motion } from "motion/react";
 
 type Message = { id: string; matchId: string; senderId: string; body: string; createdAt: string };
-type Partner = { id: string; firstName: string | null; photos: string[] };
+type Partner = { id: string; firstName: string | null; bio: string | null; photos: string[] };
 
 const icebreakers = ["What made you laugh today?", "Best thing you've eaten this week?", "Your letter made me smile.", "Coffee, tea or chaos?"];
 

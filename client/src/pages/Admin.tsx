@@ -11,6 +11,7 @@ type Member = {
   id: string;
   email: string;
   firstName: string;
+  bio: string | null;
   gender: Gender;
   interestedIn: InterestedIn;
   status: Status;
@@ -191,6 +192,7 @@ function MemberCard({ m, onDone }: { m: Member; onDone: () => void }) {
             {genderLabel[m.gender]} · wants to meet {interestLabel[m.interestedIn]}
           </p>
           <p className="truncate text-xs text-muted">{m.email}</p>
+          {m.bio && <p className="mt-2 whitespace-pre-line text-sm">{m.bio}</p>}
         </div>
         <span className="shrink-0 text-xs text-muted">{new Date(m.createdAt).toLocaleDateString()}</span>
       </div>

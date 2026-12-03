@@ -60,6 +60,7 @@ export function ProfileForm() {
   const [firstName, setFirstName] = useState(me?.firstName ?? "");
   const [gender, setGender] = useState<Gender | null>(me?.gender ?? null);
   const [interestedIn, setInterestedIn] = useState<InterestedIn | null>(me?.interestedIn ?? null);
+  const [bio, setBio] = useState(me?.bio ?? "");
   const [adult, setAdult] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -69,7 +70,7 @@ export function ProfileForm() {
     setError(null);
     setSaving(true);
     try {
-      await api("/me/profile", { method: "PUT", body: { firstName, gender, interestedIn, confirmAdult: adult } });
+      await api("/me/profile", { method: "PUT", body: { firstName, gender, interestedIn, bio, confirmAdult: adult } });
       await refresh();
     } catch (err) {
       setError((err as Error).message);
@@ -96,6 +97,12 @@ export function ProfileForm() {
       </div>
       <Choice name="gender" legend="I am a" options={genders} value={gender} onChange={setGender} />
       <Choice name="interestedIn" legend="I'd like to meet" options={interests} value={interestedIn} onChange={setInterestedIn} />
+      <div>
+        <label htmlFor="bio" className="mb-2.5 flex items-baseline justify-between text-sm font-bold">
+          A few lines about you <span className="font-normal text-muted">{bio.length}/300 · optional</span>
+        </label>
+        <textarea id="bio" value={bio} onChange={(e) => setBio(e.target.value)} maxLength={300} rows={3} className="field resize-none" placeholder="What you love doing, what you're into lately…" />
+      </div>
       <label className="flex cursor-pointer items-center justify-between gap-4 rounded-[4px] border-[1.5px] border-line px-4 py-3.5 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent">
         <span>
           <span className="block font-bold">I'm 18 or older</span>

@@ -83,6 +83,7 @@ authRouter.get("/me", requireUser, async (_req, res) => {
     email: u.email,
     avatarUrl: u.avatarUrl,
     firstName: u.firstName,
+    bio: u.bio,
     gender: u.gender,
     interestedIn: u.interestedIn,
     profileComplete: Boolean(u.adultConfirmedAt && u.gender && u.interestedIn && u.firstName),
@@ -95,6 +96,7 @@ const profileSchema = z.object({
   firstName: z.string().trim().min(1, "Enter your first name").max(40),
   gender: z.enum(["MAN", "WOMAN", "NON_BINARY"], { errorMap: () => ({ message: "Choose your gender" }) }),
   interestedIn: z.enum(["MEN", "WOMEN", "EVERYONE"], { errorMap: () => ({ message: "Choose who you'd like to meet" }) }),
+  bio: z.string().trim().max(300, "Keep your bio under 300 characters").optional(),
   confirmAdult: z.literal(true, { errorMap: () => ({ message: "You must be 18 or older" }) }),
 });
 
@@ -104,10 +106,23 @@ authRouter.put("/me/profile", requireUser, async (req, res) => {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid input" });
     return;
   }
-  const { firstName, gender, interestedIn } = parsed.data;
+  const { firstName, gender, interestedIn, bio } = parsed.data;
   await prisma.user.update({
     where: { id: res.locals.user.id },
-    data: { firstName, gender, interestedIn, adultConfirmedAt: res.locals.user.adultConfirmedAt ?? new Date() },
+    data: { firstName, gender, interestedIn, ...(bio !== undefined ? { bio: bio || null } : {}), adultConfirmedAt: res.locals.user.adultConfirmedAt ?? new Date() },
   });
+  res.json({ ok: true });
+});
+
+const bioSchema = z.object({ bio: z.string().trim().max(300, "Keep your bio under 300 characters") });
+
+/** Change just the bio, from the profile page. */
+authRouter.put("/me/bio", requireUser, async (req, res) => {
+  const parsed = bioSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid input" });
+    return;
+  }
+  await prisma.user.update({ where: { id: res.locals.user.id }, data: { bio: parsed.data.bio || null } });
   res.json({ ok: true });
 });

@@ -381,7 +381,7 @@ export type RoomState = {
     stage: "INTRO" | "SWIPE";
     endsAt: string;
     stageMs: number;
-    partner: { firstName: string; photos: string[] };
+    partner: { firstName: string; bio: string | null; photos: string[] };
     myIntro: string | null;
     partnerIntroDone: boolean;
     /** Only shown once both intros are in. */
@@ -412,8 +412,8 @@ export async function computeState(session: Session | null, userId: string): Pro
     const round = await prisma.round.findUnique({
       where: { id: roundId },
       include: {
-        userA: { select: { firstName: true, photos } },
-        userB: { select: { firstName: true, photos } },
+        userA: { select: { firstName: true, bio: true, photos } },
+        userB: { select: { firstName: true, bio: true, photos } },
       },
     });
     if (round && round.stage !== "DONE") {
@@ -431,7 +431,7 @@ export async function computeState(session: Session | null, userId: string): Pro
           stage: round.stage,
           endsAt: (swipe ? round.swipeEndsAt! : round.introEndsAt).toISOString(),
           stageMs: swipe ? SWIPE_MS : INTRO_MS,
-          partner: { firstName: partner.firstName ?? "Someone", photos: partner.photos.map((p) => photoUrl(p.id)) },
+          partner: { firstName: partner.firstName ?? "Someone", bio: partner.bio, photos: partner.photos.map((p) => photoUrl(p.id)) },
           myIntro,
           partnerIntroDone: Boolean(theirIntro),
           partnerIntro: swipe ? theirIntro : null,
