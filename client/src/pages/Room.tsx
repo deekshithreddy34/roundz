@@ -4,7 +4,6 @@ import { Link } from "react-router";
 import { useAuth } from "../auth";
 import { Countdown } from "../components/Countdown";
 import { NavBar } from "../components/NavBar";
-import { LittleHeart, MosaicHeart } from "../components/Illustration";
 import { PhotoGallery } from "../components/PhotoGallery";
 import { SafetyButton } from "../components/SafetyDialog";
 import { HeartRain, Ring, RoomOrbit } from "../components/Art";
@@ -329,7 +328,7 @@ function SwipeStage({ round, now }: { round: Round; now: number }) {
           whileTap={{ scale: 0.88 }}
           onClick={() => choose("PASS")}
           aria-label="Pass"
-          className="grid size-16 place-items-center rounded-full border-2 border-ink bg-surface text-ink shadow-[0_4px_0_var(--text)] transition-colors hover:bg-pastel-2"
+          className="glass grid size-16 place-items-center rounded-full text-muted shadow-[var(--shadow-lift)] transition-colors hover:text-ink"
         >
           <Close className="size-7" />
         </motion.button>
@@ -340,10 +339,10 @@ function SwipeStage({ round, now }: { round: Round; now: number }) {
           transition={{ scale: { duration: 1.6, repeat: Infinity, ease: "easeInOut" } }}
           onClick={() => choose("LIKE")}
           aria-label="Like"
-          className="relative grid size-20 place-items-center rounded-full border-2 border-ink bg-like text-surface shadow-[0_5px_0_var(--text)]"
+          className="bg-love relative grid size-20 place-items-center rounded-full text-white shadow-[var(--shadow-love)] ring-4 ring-[color-mix(in_srgb,var(--like)_25%,transparent)]"
         >
           <span className="animate-radar absolute inset-0 rounded-full bg-like/30" aria-hidden />
-          <Heart filled className="relative size-9" />
+          <Heart filled className="relative size-9 drop-shadow" />
         </motion.button>
       </div>
       <p className="text-center text-xs text-muted">Drag the photo, tap, or use ← →. {name} only finds out if you both say yes.</p>
@@ -387,7 +386,7 @@ function SwipeStage({ round, now }: { round: Round; now: number }) {
             <motion.span style={{ opacity: likeOpacity }} className="pointer-events-none absolute left-7 top-9 -rotate-12">
               <WaxSeal size={96} />
             </motion.span>
-            <motion.span style={{ opacity: passOpacity }} className="pointer-events-none absolute right-7 top-10 grid size-24 rotate-[10deg] place-items-center rounded-full border-2 border-ink bg-surface text-ink shadow-[4px_4px_0_var(--text)]">
+            <motion.span style={{ opacity: passOpacity }} className="pointer-events-none absolute right-7 top-10 grid size-24 rotate-[10deg] place-items-center rounded-full border border-white/30 bg-black/40 text-white backdrop-blur-md">
               <Close className="size-10" />
             </motion.span>
           </motion.div>
@@ -454,10 +453,7 @@ function MatchMoment({ result, myPhoto, theirPhoto, onClose }: { result: RoundRe
         <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.1 }} className="eyebrow justify-center">
           It's a match
         </motion.p>
-        <div className="pointer-events-none absolute left-1/2 top-2 w-[340px] -translate-x-1/2">
-          <MosaicHeart couple={false} label="" />
-        </div>
-        <div className="relative mx-auto mb-6 mt-10 h-56 w-72">
+        <div className="relative mx-auto mb-6 mt-6 h-56 w-72">
           {[myPhoto, theirPhoto].map((src, i) => (
             <motion.div
               key={i}
@@ -466,33 +462,33 @@ function MatchMoment({ result, myPhoto, theirPhoto, onClose }: { result: RoundRe
               transition={{ type: "spring", stiffness: 130, damping: 14, delay: 0.25 + i * 0.08 }}
               className={`absolute top-0 ${i === 0 ? "left-3" : "right-3"}`}
             >
-              <span className="block w-36 rounded-[24px] border-2 border-ink bg-surface p-[5px] shadow-[6px_6px_0_var(--text)]">
-                {src ? <img src={src} alt="" className="aspect-[4/5] w-full rounded-[18px] object-cover" /> : <span className="block aspect-[4/5] rounded-[18px] bg-tint" />}
+              <span className="bg-grad block w-36 rounded-[22px] p-[3px] shadow-[var(--shadow-love)]">
+                {src ? <img src={src} alt="" className="aspect-[4/5] w-full rounded-[19px] object-cover" /> : <span className="block aspect-[4/5] rounded-[19px] bg-tint" />}
               </span>
             </motion.div>
           ))}
           <motion.div className="absolute -bottom-2 left-1/2 -translate-x-1/2" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.75 }}>
-            <WaxSeal size={72} press />
+            <WaxSeal size={84} press />
           </motion.div>
         </div>
-        <h2 id="match-title" className="relative font-display text-6xl leading-none" aria-label="It's mutual.">
+        <h2 id="match-title" className="font-display text-7xl italic leading-none" aria-label="It's mutual.">
           {words.map((w, i) => (
             <motion.span
               key={w}
               aria-hidden
-              className={`inline-block ${i === 1 ? "text-like" : ""}`}
-              initial={{ y: 30, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
+              className={`inline-block ${i === 1 ? "text-grad pr-2" : ""}`}
+              initial={{ y: 30, opacity: 0, filter: "blur(6px)" }}
+              animate={{ y: 0, opacity: 1, filter: "blur(0px)" }}
               transition={{ duration: 0.6, ease, delay: 1.15 + i * 0.15 }}
             >
               {w}&nbsp;
             </motion.span>
           ))}
         </h2>
-        <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.5 }} className="relative mt-3 text-lg text-muted">
+        <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.5 }} className="mt-3 text-lg text-muted">
           You and {result.partnerName} both said yes.
         </motion.p>
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.65, duration: 0.5, ease }} className="relative mt-8 space-y-3">
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.65, duration: 0.5, ease }} className="mt-8 space-y-3">
           {result.matchId && (
             <a href={`/chat/${result.matchId}`} target="_blank" rel="noreferrer" className="btn-primary w-full py-4 text-base">
               <Chat className="size-5" /> Write to {result.partnerName}
@@ -600,7 +596,6 @@ export default function Room() {
   } else if (s.phase === "NO_SESSION") {
     body = (
       <Panel>
-        <LittleHeart className="mx-auto w-32" />
         <h1 className="font-display text-4xl">No session scheduled</h1>
         <p className="text-muted">Check back soon. We'll be here.</p>
       </Panel>

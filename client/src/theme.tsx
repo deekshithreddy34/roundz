@@ -9,7 +9,7 @@ function loadGoogleFont(family: string) {
   const name = encodeURIComponent(family).replace(/%20/g, "+");
   // Separate requests because not every font has every weight or an italic. Google rejects a
   // request that names a missing style, so a failed one just leaves the browser on the plain style.
-  for (const axes of ["", ":wght@500;600;700;800", ":ital,wght@1,400;1,500"]) {
+  for (const axes of ["", ":wght@500;600;700", ":ital,wght@1,400;1,500"]) {
     const link = document.createElement("link");
     link.rel = "stylesheet";
     link.href = `https://fonts.googleapis.com/css2?family=${name}${axes}&display=swap`;
@@ -39,7 +39,7 @@ export function applyTheme(theme: Theme) {
   root.setProperty("--pass", t.pass);
   root.setProperty("--radius", t.radius);
   root.setProperty("color-scheme", isDark(t.bg) ? "dark" : "light");
-  root.setProperty("--font-display", `"${t.fontDisplay}", system-ui, sans-serif`);
+  root.setProperty("--font-display", `"${t.fontDisplay}", Georgia, serif`);
   root.setProperty("--font-body", `"${t.fontBody}", system-ui, sans-serif`);
   root.setProperty("--art-hero", theme.art?.hero ? `url("${theme.art.hero}")` : "none");
   root.setProperty("--art-pattern", theme.art?.pattern ? `url("${theme.art.pattern}")` : "none");

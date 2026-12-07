@@ -16,8 +16,8 @@ const config: CapacitorConfig = {
     contentInset: "never",
   },
   plugins: {
-    SplashScreen: { launchShowDuration: 800, backgroundColor: "#f6e2a8", showSpinner: false },
-    StatusBar: { overlaysWebView: false, style: "LIGHT", backgroundColor: "#f6e2a8" },
+    SplashScreen: { launchShowDuration: 800, backgroundColor: "#0e0814", showSpinner: false },
+    StatusBar: { overlaysWebView: false, style: "DARK", backgroundColor: "#0e0814" },
   },
 };
 

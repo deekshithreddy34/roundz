@@ -34,10 +34,10 @@ function mix(a: string, b: string, t: number) {
 
 export function useThemeColors() {
   const { theme } = useSessionTheme();
-  const accent = theme?.tokens.accent ?? "#e5483b";
+  const accent = theme?.tokens.accent ?? "#ff3d8b";
   // Hearts always wear the love colour, whatever the week's brand colour is.
-  const love = theme?.tokens.like ?? "#e5483b";
-  return useMemo(() => ({ accent, love, love2: mix(love, "#f2b33d", 0.5) }), [accent, love]);
+  const love = theme?.tokens.like ?? "#ff2e74";
+  return useMemo(() => ({ accent, love, love2: mix(love, "#ffad6b", 0.45) }), [accent, love]);
 }
 
 function Frame({ children, fallback, className }: { children: (active: boolean) => ReactNode; fallback: ReactNode; className: string }) {
