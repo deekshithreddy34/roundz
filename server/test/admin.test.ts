@@ -181,6 +181,89 @@ describe("themes and sessions", () => {
   });
 });
 
+describe("scheduling sessions", () => {
+  const HOUR = 3600_000;
+  const WEEK = 7 * 24 * HOUR;
+  const schedule = (admin: Parameters<typeof as>[0], body: object) => http().post("/api/admin/sessions").set(as(admin)).send(body);
+
+  it("schedules the same evening several weeks in a row", async () => {
+    const admin = await makeAdmin();
+    const theme = await makeTheme();
+    const start = new Date(Date.now() + 2 * HOUR);
+    const res = await schedule(admin, { themeId: theme.id, startsAt: start, endsAt: new Date(start.getTime() + HOUR), repeatWeeks: 4 });
+    expect(res.status).toBe(201);
+    expect(res.body).toHaveLength(4);
+    const starts = (await prisma.session.findMany({ orderBy: { startsAt: "asc" } })).map((s) => s.startsAt.getTime());
+    expect(starts).toEqual([0, 1, 2, 3].map((w) => start.getTime() + w * WEEK));
+  });
+
+  it("refuses times in the past, overlapping sessions, odd lengths and unknown themes", async () => {
+    const admin = await makeAdmin();
+    const theme = await makeTheme();
+    const start = new Date(Date.now() + 2 * HOUR);
+    const end = new Date(start.getTime() + HOUR);
+    expect((await schedule(admin, { themeId: theme.id, startsAt: start, endsAt: end })).status).toBe(201);
+
+    const past = await schedule(admin, { themeId: theme.id, startsAt: new Date(Date.now() - HOUR), endsAt: new Date() });
+    expect(past.body.error).toMatch(/past/);
+    const overlap = await schedule(admin, { themeId: theme.id, startsAt: new Date(start.getTime() + 30 * 60_000), endsAt: new Date(end.getTime() + HOUR) });
+    expect(overlap.status).toBe(400);
+    expect(overlap.body.error).toMatch(/overlaps/);
+    const tiny = await schedule(admin, { themeId: theme.id, startsAt: new Date(end.getTime() + HOUR), endsAt: new Date(end.getTime() + HOUR + 60_000) });
+    expect(tiny.body.error).toMatch(/at least 10 minutes/);
+    const noTheme = await schedule(admin, { themeId: "missing", startsAt: new Date(end.getTime() + HOUR), endsAt: new Date(end.getTime() + 2 * HOUR) });
+    expect(noTheme.body.error).toMatch(/theme/);
+    // A weekly run that would clash later on is refused as a whole.
+    const later = new Date(end.getTime() + 3 * HOUR);
+    await prisma.session.create({ data: { themeId: theme.id, startsAt: new Date(later.getTime() + WEEK), endsAt: new Date(later.getTime() + WEEK + HOUR) } });
+    const clashLater = await schedule(admin, { themeId: theme.id, startsAt: later, endsAt: new Date(later.getTime() + HOUR), repeatWeeks: 2 });
+    expect(clashLater.status).toBe(400);
+    expect(clashLater.body.error).toMatch(/week 2/);
+    expect(await prisma.session.count()).toBe(2);
+  });
+
+  it("lists sessions with their status and number of rounds", async () => {
+    const admin = await makeAdmin();
+    const theme = await makeTheme();
+    await prisma.session.create({ data: { themeId: theme.id, startsAt: new Date(Date.now() - 3 * HOUR), endsAt: new Date(Date.now() - 2 * HOUR) } });
+    await prisma.session.create({ data: { themeId: theme.id, startsAt: new Date(Date.now() + HOUR), endsAt: new Date(Date.now() + 2 * HOUR) } });
+    const list = (await http().get("/api/admin/sessions").set(as(admin))).body;
+    expect(list.map((s: { status: string }) => s.status)).toEqual(["UPCOMING", "ENDED"]);
+    expect(list[0].rounds).toBe(0);
+  });
+
+  it("moves an upcoming session, and only lengthens or re-themes a live one", async () => {
+    const admin = await makeAdmin();
+    const theme = await makeTheme();
+    const other = await prisma.theme.create({ data: { name: "Other", tokens: theme.tokens as object, art: {}, copy: {} } });
+    const upcoming = await prisma.session.create({ data: { themeId: theme.id, startsAt: new Date(Date.now() + HOUR), endsAt: new Date(Date.now() + 2 * HOUR) } });
+    const newStart = new Date(Date.now() + 5 * HOUR);
+    const moved = await http().patch(`/api/admin/sessions/${upcoming.id}`).set(as(admin)).send({ startsAt: newStart, endsAt: new Date(newStart.getTime() + HOUR), themeId: other.id });
+    expect(moved.status).toBe(200);
+    expect(new Date(moved.body.startsAt).getTime()).toBe(newStart.getTime());
+    expect(moved.body.themeId).toBe(other.id);
+
+    const live = await prisma.session.create({ data: { themeId: theme.id, startsAt: new Date(Date.now() - 10 * 60_000), endsAt: new Date(Date.now() + 20 * 60_000) } });
+    const noMove = await http().patch(`/api/admin/sessions/${live.id}`).set(as(admin)).send({ startsAt: new Date(Date.now() + HOUR) });
+    expect(noMove.status).toBe(409);
+    const longer = await http().patch(`/api/admin/sessions/${live.id}`).set(as(admin)).send({ endsAt: new Date(Date.now() + HOUR) });
+    expect(longer.status).toBe(200);
+
+    const ended = await prisma.session.create({ data: { themeId: theme.id, startsAt: new Date(Date.now() - 5 * HOUR), endsAt: new Date(Date.now() - 4 * HOUR) } });
+    expect((await http().patch(`/api/admin/sessions/${ended.id}`).set(as(admin)).send({ themeId: other.id })).status).toBe(409);
+    expect((await http().patch("/api/admin/sessions/missing").set(as(admin)).send({})).status).toBe(404);
+  });
+
+  it("won't move a session on top of another", async () => {
+    const admin = await makeAdmin();
+    const theme = await makeTheme();
+    const a = await prisma.session.create({ data: { themeId: theme.id, startsAt: new Date(Date.now() + HOUR), endsAt: new Date(Date.now() + 2 * HOUR) } });
+    await prisma.session.create({ data: { themeId: theme.id, startsAt: new Date(Date.now() + 3 * HOUR), endsAt: new Date(Date.now() + 4 * HOUR) } });
+    const res = await http().patch(`/api/admin/sessions/${a.id}`).set(as(admin)).send({ endsAt: new Date(Date.now() + 3.5 * HOUR) });
+    expect(res.body.error).toMatch(/overlaps/);
+  });
+});
+
 describe("public pages", () => {
   it("shows the next session with its theme, or the default theme", async () => {
     expect((await http().get("/api/sessions/next")).body.session).toBeNull();

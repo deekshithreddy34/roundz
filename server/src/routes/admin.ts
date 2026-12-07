@@ -186,22 +186,47 @@ adminRouter.put("/themes/:id", async (req, res) => {
 
 /* ---------- Sessions ---------- */
 
+const MINUTE = 60_000;
+const WEEK = 7 * 24 * 60 * MINUTE;
+
 const sessionSchema = z
   .object({
     themeId: z.string().min(1, "Choose a theme"),
     startsAt: z.coerce.date(),
     endsAt: z.coerce.date(),
+    /** Schedule the same evening this many weeks in a row (1 = just this one). */
+    repeatWeeks: z.coerce.number().int().min(1).max(12, "Repeat for at most 12 weeks").default(1),
   })
   .refine((s) => s.endsAt > s.startsAt, { message: "End time must be after start time" });
 
+const sessionEditSchema = z.object({
+  themeId: z.string().min(1, "Choose a theme").optional(),
+  startsAt: z.coerce.date().optional(),
+  endsAt: z.coerce.date().optional(),
+});
+
+/** Why these times can't be used, or null if they can. Sessions may not overlap: members can only be at one table. */
+async function sessionTimeProblem(startsAt: Date, endsAt: Date, ignoreId?: string): Promise<string | null> {
+  if (endsAt <= startsAt) return "End time must be after start time";
+  const minutes = (endsAt.getTime() - startsAt.getTime()) / MINUTE;
+  if (minutes < 10) return "A session must be at least 10 minutes long";
+  if (minutes > 240) return "A session can be at most 4 hours long";
+  const clash = await prisma.session.findFirst({
+    where: { startsAt: { lt: endsAt }, endsAt: { gt: startsAt }, ...(ignoreId ? { id: { not: ignoreId } } : {}) },
+  });
+  return clash ? "This overlaps another session" : null;
+}
+
+const sessionStatus = (s: { startsAt: Date; endsAt: Date }) =>
+  Date.now() >= s.endsAt.getTime() ? "ENDED" : Date.now() >= s.startsAt.getTime() ? "LIVE" : "UPCOMING";
+
 adminRouter.get("/sessions", async (_req, res) => {
-  res.json(
-    await prisma.session.findMany({
-      include: { theme: { select: { name: true } } },
-      orderBy: { startsAt: "desc" },
-      take: 50,
-    }),
-  );
+  const sessions = await prisma.session.findMany({
+    include: { theme: { select: { name: true } }, _count: { select: { rounds: true } } },
+    orderBy: { startsAt: "desc" },
+    take: 50,
+  });
+  res.json(sessions.map(({ _count, ...s }) => ({ ...s, rounds: _count.rounds, status: sessionStatus(s) })));
 });
 
 adminRouter.post("/sessions", async (req, res) => {
@@ -210,9 +235,78 @@ adminRouter.post("/sessions", async (req, res) => {
     res.status(400).json({ error: parsed.error.issues[0]?.message });
     return;
   }
-  const created = await prisma.session.create({ data: parsed.data });
+  const { themeId, startsAt, endsAt, repeatWeeks } = parsed.data;
+  if (startsAt.getTime() < Date.now() - MINUTE) {
+    res.status(400).json({ error: "Start time is in the past" });
+    return;
+  }
+  if (!(await prisma.theme.findUnique({ where: { id: themeId } }))) {
+    res.status(400).json({ error: "Choose a theme" });
+    return;
+  }
+  const times = Array.from({ length: repeatWeeks }, (_, w) => ({
+    startsAt: new Date(startsAt.getTime() + w * WEEK),
+    endsAt: new Date(endsAt.getTime() + w * WEEK),
+  }));
+  for (const t of times) {
+    const problem = await sessionTimeProblem(t.startsAt, t.endsAt);
+    if (problem) {
+      res.status(400).json({ error: repeatWeeks > 1 ? `${problem}, in week ${times.indexOf(t) + 1}` : problem });
+      return;
+    }
+  }
+  const created = await prisma.$transaction(times.map((t) => prisma.session.create({ data: { themeId, ...t } })));
   clearSessionCache();
   res.status(201).json(created);
+});
+
+/**
+ * Move or re-theme a session. Upcoming sessions can change freely. A live session can change its
+ * theme or end time (to run longer or wrap up early), but not its start. Ended sessions are history.
+ */
+adminRouter.patch("/sessions/:id", async (req, res) => {
+  const parsed = sessionEditSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message });
+    return;
+  }
+  const current = await prisma.session.findUnique({ where: { id: req.params.id } });
+  if (!current) {
+    res.status(404).json({ error: "Session not found" });
+    return;
+  }
+  const status = sessionStatus(current);
+  if (status === "ENDED") {
+    res.status(409).json({ error: "This session has already ended" });
+    return;
+  }
+  const edit = parsed.data;
+  const startsAt = edit.startsAt ?? current.startsAt;
+  const endsAt = edit.endsAt ?? current.endsAt;
+  if (status === "LIVE" && startsAt.getTime() !== current.startsAt.getTime()) {
+    res.status(409).json({ error: "This session is live, so its start time can't change" });
+    return;
+  }
+  if (status === "UPCOMING" && startsAt.getTime() !== current.startsAt.getTime() && startsAt.getTime() < Date.now() - MINUTE) {
+    res.status(400).json({ error: "Start time is in the past" });
+    return;
+  }
+  if (status === "LIVE" && endsAt.getTime() <= Date.now()) {
+    res.status(400).json({ error: "End time is in the past" });
+    return;
+  }
+  if (edit.themeId && !(await prisma.theme.findUnique({ where: { id: edit.themeId } }))) {
+    res.status(400).json({ error: "Choose a theme" });
+    return;
+  }
+  const problem = await sessionTimeProblem(startsAt, endsAt, current.id);
+  if (problem) {
+    res.status(400).json({ error: problem });
+    return;
+  }
+  const updated = await prisma.session.update({ where: { id: current.id }, data: { themeId: edit.themeId, startsAt, endsAt } });
+  clearSessionCache();
+  res.json(updated);
 });
 
 adminRouter.delete("/sessions/:id", async (req, res) => {
