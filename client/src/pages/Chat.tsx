@@ -81,7 +81,7 @@ export default function Chat() {
 
   return (
     <div className="page-glow flex h-dvh flex-col">
-      <header className="glass z-10 border-x-0 border-t-0 border-b border-line">
+      <header className="glass z-10 border-x-0 border-t-0">
         <div className="mx-auto flex max-w-2xl items-center gap-3 px-3 py-2.5">
           <Link to="/matches" className="grid size-10 place-items-center rounded-full hover:bg-tint" aria-label="Back to letters">
             <ArrowLeft />
@@ -90,7 +90,7 @@ export default function Chat() {
           <div className="leading-tight">
             <p className="text-lg font-bold leading-none">{name}</p>
             <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
-              <span className="size-2 rounded-full bg-[var(--glow-2)] shadow-[0_0_8px_var(--glow-2)]" /> Matched in a round
+              <span className="size-2 rounded-full bg-glow-2 ring-2 ring-ink/80" /> Matched in a round
             </p>
           </div>
           {partner && (
@@ -114,7 +114,7 @@ export default function Chat() {
                     transition={{ type: "spring", stiffness: 160, damping: 13, delay: 0.1 }}
                     className={`absolute top-0 w-32 ${i === 0 ? "left-2" : "right-2"}`}
                   >
-                    <span className="bg-grad block rounded-[20px] p-[3px] shadow-[var(--shadow-love)]">{src ? <img src={src} alt="" className="aspect-[4/5] w-full rounded-[17px] object-cover" /> : <span className="block aspect-[4/5] rounded-[17px] bg-tint" />}</span>
+                    <span className="block rounded-[22px] border-2 border-ink bg-surface p-[5px] shadow-[5px_5px_0_var(--text)]">{src ? <img src={src} alt="" className="aspect-[4/5] w-full rounded-[17px] object-cover" /> : <span className="block aspect-[4/5] rounded-[17px] bg-tint" />}</span>
                   </motion.div>
                 ))}
                 <span className="absolute -bottom-2 left-1/2 -ml-7">
@@ -174,8 +174,8 @@ export default function Chat() {
                     <p
                       className={`whitespace-pre-wrap break-words px-4 py-2.5 leading-relaxed ${
                         mine
-                          ? `bg-grad rounded-[22px] text-accent-ink shadow-[var(--shadow-accent)] ${lastInGroup ? "rounded-br-md" : ""}`
-                          : `glass rounded-[22px] ${lastInGroup ? "rounded-bl-md" : ""}`
+                          ? `rounded-[22px] border-2 border-ink bg-accent text-accent-ink shadow-[3px_3px_0_var(--text)] ${lastInGroup ? "rounded-br-md" : ""}`
+                          : `rounded-[22px] border-2 border-ink bg-surface ${lastInGroup ? "rounded-bl-md" : ""}`
                       }`}
                     >
                       {m.body}
@@ -190,7 +190,7 @@ export default function Chat() {
         </div>
       </div>
 
-      <div className="glass border-x-0 border-b-0 border-t border-line">
+      <div className="glass border-x-0 border-b-0">
         {error && (
           <p role="alert" className="mx-auto max-w-2xl px-4 pt-2 text-sm text-like">
             {error}

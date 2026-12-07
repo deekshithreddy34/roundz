@@ -9,6 +9,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import * as THREE from "three";
 import { Portrait } from "../Art";
 
+/* The illustration's fixed print colours: navy ink, cream paper, teal and mustard. */
+const PRINT_INK = "#1f2b4d";
+const PRINT_PAPER = "#fffaf0";
+const PRINT_TEAL = "#5fb8a8";
+const PRINT_MUSTARD = "#f2b33d";
+
 /* ---------- shared ---------- */
 
 /** Extruded, bevelled heart, centred on the origin, about 1 unit wide. */
@@ -240,20 +246,16 @@ function useSeatTexture(filled: boolean, you: boolean, seed: number, ink: string
     const svg = renderToStaticMarkup(<Portrait seed={seed} />).replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="250"');
     const img = new Image();
     const draw = () => {
-      // glow behind the ring
-      ctx.save();
-      ctx.shadowColor = you ? love : ink;
-      ctx.shadowBlur = 34;
-      const g = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
-      g.addColorStop(0, you ? love : ink);
-      g.addColorStop(1, "#ffb38a");
-      ctx.fillStyle = g;
+      // flat printed look: an ink outline, a coloured ring, a cream gap, then the portrait
+      ctx.fillStyle = PRINT_INK;
       ctx.beginPath();
-      ctx.arc(cx, cy, r + 8, 0, Math.PI * 2);
+      ctx.arc(cx, cy, r + 11, 0, Math.PI * 2);
       ctx.fill();
-      ctx.restore();
-      // dark gap, then the portrait
-      ctx.fillStyle = "#0e0814";
+      ctx.fillStyle = you ? love : ink;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = PRINT_PAPER;
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.fill();
@@ -263,25 +265,25 @@ function useSeatTexture(filled: boolean, you: boolean, seed: number, ink: string
       ctx.clip();
       ctx.drawImage(img, cx - r, cy - r * 0.95, r * 2, r * 2.5);
       ctx.restore();
-      // name on a glass pill
+      // name on a paper pill with an inked edge
       const label = you ? "you" : name;
-      ctx.font = "600 34px Geist, system-ui, sans-serif";
+      ctx.font = "700 34px 'DM Sans', system-ui, sans-serif";
       const tw = ctx.measureText(label).width + 36;
-      ctx.fillStyle = you ? love : "rgba(20,12,30,0.78)";
-      ctx.strokeStyle = "rgba(255,255,255,0.22)";
-      ctx.lineWidth = 2;
+      ctx.fillStyle = you ? love : PRINT_PAPER;
+      ctx.strokeStyle = PRINT_INK;
+      ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.roundRect(cx - tw / 2, H - 62, tw, 50, 25);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = you ? PRINT_PAPER : PRINT_INK;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(label, cx, H - 36);
       finish();
     };
     img.onload = () => {
-      (document.fonts?.load("600 34px Geist") ?? Promise.resolve()).catch(() => {}).finally(draw);
+      (document.fonts?.load("700 34px 'DM Sans'") ?? Promise.resolve()).catch(() => {}).finally(draw);
     };
     img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
     return () => {
@@ -306,7 +308,7 @@ function Seat({ i, filled, you, seed, ring, love }: { i: number; filled: boolean
       </Float>
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.01, 0]}>
         <ringGeometry args={[0.22, 0.3, 40]} />
-        <meshBasicMaterial color={filled ? ring : "#ffffff"} transparent opacity={filled ? 0.9 : 0.12} />
+        <meshBasicMaterial color={filled ? PRINT_INK : PRINT_PAPER} transparent opacity={filled ? 0.9 : 0.5} />
       </mesh>
     </group>
   );
@@ -320,22 +322,22 @@ function Room({ color, heart: heartColor, filled, pairs, you }: { color: string;
   return (
     <>
       <group ref={group}>
-        {/* the table: dark glass with a neon rim and a warm glow in the middle */}
+        {/* the table: a flat painted teal top with a thick navy edge and a mustard centre, like the illustration */}
+        <mesh position={[0, -0.09, 0]}>
+          <cylinderGeometry args={[R + 0.82, R + 0.82, 0.16, 96]} />
+          <meshStandardMaterial color={PRINT_INK} roughness={0.9} metalness={0} />
+        </mesh>
         <mesh rotation-x={-Math.PI / 2}>
           <circleGeometry args={[R + 0.75, 96]} />
-          <meshStandardMaterial color="#160d20" roughness={0.65} metalness={0} envMapIntensity={0.25} transparent opacity={0.94} />
+          <meshStandardMaterial color={PRINT_TEAL} roughness={0.85} metalness={0} envMapIntensity={0.2} />
         </mesh>
         <mesh rotation-x={-Math.PI / 2} position={[0, 0.004, 0]}>
           <circleGeometry args={[1.5, 64]} />
-          <meshBasicMaterial color={heartColor} transparent opacity={0.12} />
-        </mesh>
-        <mesh rotation-x={-Math.PI / 2} position={[0, 0.01, 0]}>
-          <torusGeometry args={[R + 0.75, 0.03, 12, 200]} />
-          <meshBasicMaterial color={color} toneMapped={false} />
+          <meshStandardMaterial color={PRINT_MUSTARD} roughness={0.85} metalness={0} />
         </mesh>
         <mesh rotation-x={-Math.PI / 2} position={[0, 0.006, 0]}>
-          <torusGeometry args={[R, 0.012, 12, 200]} />
-          <meshBasicMaterial color="#ffb38a" transparent opacity={0.4} />
+          <torusGeometry args={[R, 0.02, 12, 200]} />
+          <meshBasicMaterial color={PRINT_PAPER} transparent opacity={0.85} />
         </mesh>
         {Array.from({ length: SEATS }, (_, i) => (
           <Seat key={i} i={i} filled={i < filled} you={you && i === 0} seed={i * 7 + 3} ring={color} love={heartColor} />
@@ -349,8 +351,8 @@ function Room({ color, heart: heartColor, filled, pairs, you }: { color: string;
           <SpinningHeart color={heartColor} />
         </group>
       </Float>
-      <ContactShadows position={[0, 0.001, 0]} opacity={0.35} scale={6} blur={2.6} far={3} color={color} />
-      <Sparkles count={70} scale={[8, 3.5, 8]} position={[0, 1.4, 0]} size={2.2} speed={0.3} color="#ffb38a" opacity={0.6} />
+      <ContactShadows position={[0, -0.17, 0]} opacity={0.35} scale={7} blur={2.2} far={3} color={PRINT_INK} />
+      <Sparkles count={50} scale={[8, 3.5, 8]} position={[0, 1.4, 0]} size={3} speed={0.3} color={PRINT_PAPER} opacity={0.9} />
     </>
   );
 }

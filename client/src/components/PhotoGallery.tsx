@@ -22,7 +22,7 @@ export function PhotoGallery({
 
   return (
     <div>
-      <div className="relative aspect-[4/5] w-full overflow-hidden rounded-theme bg-tint shadow-[var(--shadow-lift)]">
+      <div className="relative aspect-[4/5] w-full overflow-hidden rounded-theme border-2 border-ink bg-tint">
         {current ? (
             <motion.img
               key={current}
@@ -42,7 +42,7 @@ export function PhotoGallery({
           <>
             <div className="absolute inset-x-3 top-3 flex gap-1.5" aria-hidden>
               {photos.map((p, n) => (
-                <span key={p} className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/30 backdrop-blur">
+                <span key={p} className="h-1 flex-1 overflow-hidden rounded-full bg-white/45">
                   <motion.span className="block h-full rounded-full bg-white" initial={false} animate={{ width: n <= i ? "100%" : "0%" }} transition={{ duration: 0.35 }} />
                 </span>
               ))}
@@ -52,18 +52,17 @@ export function PhotoGallery({
           </>
         )}
 
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent px-5 pb-5 pt-24 text-white">
-          <p className="text-[2rem] font-bold leading-none tracking-tight">{name}</p>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0f1730]/90 via-[#0f1730]/35 to-transparent px-5 pb-5 pt-24 text-white">
+          <p className="font-display text-[2rem] leading-none">{name}</p>
           {(place || distance) && (
             <div className="mt-3 flex flex-wrap gap-1.5">
               {place && (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/15 px-3 py-1 text-xs backdrop-blur-md">
-                  <span className="text-white/75">{placeLead[place.kind]}</span> <span className="font-semibold">{place.name}</span>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-glow-1 px-3 py-1 text-xs font-bold text-[#1f2b4d]">
+                  <span className="font-medium">{placeLead[place.kind]}</span> <span className="font-semibold">{place.name}</span>
                 </span>
               )}
               {distance && (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/15 px-3 py-1 text-xs backdrop-blur-md">
-                  <span className="size-1.5 rounded-full bg-[var(--glow-2)] shadow-[0_0_8px_var(--glow-2)]" aria-hidden />
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-glow-2 px-3 py-1 text-xs font-bold text-[#1f2b4d]">
                   {distance}
                 </span>
               )}

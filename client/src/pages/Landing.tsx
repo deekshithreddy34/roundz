@@ -9,7 +9,8 @@ import { JoinCard, formatSession } from "../components/JoinCard";
 import { NavBar } from "../components/NavBar";
 import { HeroCollage } from "../components/PhoneMock";
 import { RoundStory } from "../components/RoundStory";
-import { Portrait, RoomOrbit } from "../components/Art";
+import { Portrait } from "../components/Art";
+import { MosaicHeart } from "../components/Illustration";
 import { RoomScene3D } from "../components/three";
 import { Envelope, Postmark, Stamp, WaxSeal } from "../components/Stationery";
 import { CountUp, Magnetic, Marquee, Reveal, ScrollProgress, SplitText, Stagger, StaggerItem, Tilt, ease } from "../components/motion";
@@ -27,16 +28,16 @@ const facts = [
 
 /** The starter weekly looks. Hovering one restyles this whole page with it. */
 const looks: Theme[] = [
-  look("Evening", "#0e0814", "#1c1226", "#fbf1f6", "#b3a0bf", "#ff3d8b", "#ffffff", "Instrument Serif", "Geist"),
-  look("Midnight Lilac", "#0d0b1f", "#19163a", "#f1eeff", "#9e98c7", "#a78bfa", "#ffffff", "Fraunces", "Manrope"),
-  look("Ocean Night", "#06171c", "#0e2830", "#eafbfb", "#8fb5b8", "#2dd4bf", "#04211d", "Young Serif", "Nunito Sans"),
-  look("Sunset Spritz", "#fff1ea", "#ffffff", "#2a1420", "#8a6474", "#ff5a5f", "#ffffff", "DM Serif Display", "DM Sans"),
+  look("Illustrated", "#f6e2a8", "#fffaf0", "#1f2b4d", "#4a5478", "#e5483b", "#fffaf0", "Bricolage Grotesque", "DM Sans"),
+  look("Peach Fizz", "#ffd3bd", "#fff8f2", "#3a1f2b", "#6e4b58", "#3a1f2b", "#fff8f2", "Bricolage Grotesque", "DM Sans"),
+  look("Mint Day", "#bfe5d6", "#fbfff9", "#183b3a", "#45625f", "#ef6f3c", "#fffaf0", "Fredoka", "Nunito Sans"),
+  look("Night Market", "#1f2b4d", "#2b3963", "#fff3d6", "#c3c4d8", "#f2b33d", "#1f2b4d", "Bricolage Grotesque", "DM Sans"),
 ];
 function look(name: string, bg: string, surface: string, text: string, muted: string, accent: string, accentText: string, fontDisplay: string, fontBody: string): Theme {
   return {
     id: `look-${name}`,
     name,
-    tokens: { bg, surface, text, muted, accent, accentText, like: "#ff4d7d", pass: "#6f6582", radius: "18px", fontDisplay, fontBody },
+    tokens: { bg, surface, text, muted, accent, accentText, like: "#e5483b", pass: "#9aa0b8", radius: "22px", fontDisplay, fontBody },
     art: {},
     copy: {},
   };
@@ -222,19 +223,20 @@ export default function Landing() {
             </div>
 
             {me ? (
-              <Reveal delay={0.3}>
+              <Reveal delay={0.3} className="space-y-2">
+                <MosaicHeart className="mx-auto w-full max-w-[340px]" />
                 <JoinCard />
               </Reveal>
             ) : (
               <div className="relative">
-                <RoomScene3D className="relative -mx-5 h-[400px] sm:mx-0 sm:h-[520px] lg:h-[600px]" filled={9} pairs={3} fallback={<HeroCollage />} />
-                <Note className="left-0 top-[12%] sm:left-2" rotate={-4}>
+                <MosaicHeart className="mx-auto w-full max-w-[560px]" />
+                <Note className="left-0 top-[6%] sm:left-2" rotate={-4}>
                   sealed until you both write
                 </Note>
                 <Note className="right-0 top-[50%] sm:right-0" delay={0.25} rotate={3}>
                   3 letters in flight <WaxSeal size={22} />
                 </Note>
-                <Note className="bottom-[7%] left-[10%]" delay={0.5} rotate={-2}>
+                <Note className="bottom-[2%] left-[6%]" delay={0.5} rotate={-2}>
                   nobody sees a pass
                 </Note>
               </div>
@@ -284,25 +286,14 @@ export default function Landing() {
 
         {/* ---------- The table ---------- */}
         <section className="py-28">
-          <div className="mx-auto grid max-w-6xl items-center gap-14 px-5 sm:px-8 lg:grid-cols-2">
+          <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-14 px-5 sm:px-8 lg:grid-cols-2">
             <Reveal>
-              <div className="card mx-auto w-full max-w-[460px] -rotate-1 p-6">
-                <div className="flex items-baseline justify-between border-b border-line pb-3">
-                  <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted">Table plan · Room 03</p>
-                  <p className="hand text-xl text-accent">tonight, 8pm</p>
+              <div className="card relative mx-auto w-full max-w-[520px] -rotate-1 overflow-hidden p-0" style={{ background: "color-mix(in srgb, var(--glow-2) 30%, var(--surface))" }}>
+                <div className="flex items-baseline justify-between border-b-2 border-ink px-5 py-3">
+                  <p className="text-xs font-bold uppercase tracking-[0.12em] text-muted">Table plan · Room 03</p>
+                  <p className="font-display text-lg text-accent">tonight, 8pm</p>
                 </div>
-                <div className="px-4 pt-4">
-                  <RoomOrbit
-                    filled={9}
-                    pairs={3}
-                    label={
-                      <div className="space-y-0.5">
-                        <p className="font-display text-3xl italic">Room 03</p>
-                        <p className="font-mono text-[10px] uppercase tracking-widest text-muted">3 letters out · 3 waiting</p>
-                      </div>
-                    }
-                  />
-                </div>
+                <RoomScene3D className="relative h-[360px] sm:h-[440px]" filled={9} pairs={3} fallback={<HeroCollage />} />
               </div>
             </Reveal>
             <div>

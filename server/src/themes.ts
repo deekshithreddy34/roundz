@@ -38,55 +38,55 @@ export type ThemeInput = z.infer<typeof themeInputSchema>;
 /** Used when no session is scheduled, so the site always has a look. */
 export const defaultTheme: ThemeInput & { id: string } = {
   id: "default",
-  name: "Evening",
+  name: "Illustrated",
   tokens: {
-    bg: "#0e0814",
-    surface: "#1c1226",
-    text: "#fbf1f6",
-    muted: "#b3a0bf",
-    accent: "#ff3d8b",
-    accentText: "#ffffff",
-    like: "#ff2e74",
-    pass: "#6f6582",
-    radius: "18px",
-    fontDisplay: "Instrument Serif",
-    fontBody: "Geist",
+    bg: "#f6e2a8",
+    surface: "#fffaf0",
+    text: "#1f2b4d",
+    muted: "#4a5478",
+    accent: "#e5483b",
+    accentText: "#fffaf0",
+    like: "#e5483b",
+    pass: "#9aa0b8",
+    radius: "22px",
+    fontDisplay: "Bricolage Grotesque",
+    fontBody: "DM Sans",
   },
   art: {},
   copy: { tagline: "Write first. Look second." },
 };
 
-/** Weekly looks. Same layout every week; only colour, type and mood change. Love (like) stays rose in every look. */
+/** Weekly looks. Same layout every week; only colour, type and mood change. Love (like) stays red in every look. */
 export const starterThemes: ThemeInput[] = [
   { name: defaultTheme.name, tokens: defaultTheme.tokens, art: {}, copy: defaultTheme.copy },
   {
-    name: "Midnight Lilac",
+    name: "Peach Fizz",
     tokens: {
-      bg: "#0d0b1f", surface: "#19163a", text: "#f1eeff", muted: "#9e98c7",
-      accent: "#a78bfa", accentText: "#ffffff", like: "#ff4d7d", pass: "#5f5a85",
-      radius: "18px", fontDisplay: "Fraunces", fontBody: "Manrope",
+      bg: "#ffd3bd", surface: "#fff8f2", text: "#3a1f2b", muted: "#6e4b58",
+      accent: "#3a1f2b", accentText: "#fff8f2", like: "#e5483b", pass: "#b9a0a8",
+      radius: "22px", fontDisplay: "Bricolage Grotesque", fontBody: "DM Sans",
     },
     art: {},
-    copy: { tagline: "Ten strangers, one late table." },
+    copy: { tagline: "Ten strangers, one sunny table." },
   },
   {
-    name: "Ocean Night",
+    name: "Mint Day",
     tokens: {
-      bg: "#06171c", surface: "#0e2830", text: "#eafbfb", muted: "#8fb5b8",
-      accent: "#2dd4bf", accentText: "#04211d", like: "#ff5c8a", pass: "#4d6e72",
-      radius: "18px", fontDisplay: "Young Serif", fontBody: "Nunito Sans",
+      bg: "#bfe5d6", surface: "#fbfff9", text: "#183b3a", muted: "#45625f",
+      accent: "#ef6f3c", accentText: "#fffaf0", like: "#e5483b", pass: "#94aba7",
+      radius: "22px", fontDisplay: "Fredoka", fontBody: "Nunito Sans",
     },
     art: {},
     copy: { tagline: "Cool heads, warm hellos." },
   },
   {
-    name: "Sunset Spritz",
+    name: "Night Market",
     tokens: {
-      bg: "#fff1ea", surface: "#ffffff", text: "#2a1420", muted: "#8a6474",
-      accent: "#ff5a5f", accentText: "#ffffff", like: "#ff3d77", pass: "#c9aab4",
-      radius: "18px", fontDisplay: "DM Serif Display", fontBody: "DM Sans",
+      bg: "#1f2b4d", surface: "#2b3963", text: "#fff3d6", muted: "#c3c4d8",
+      accent: "#f2b33d", accentText: "#1f2b4d", like: "#ff5a4c", pass: "#6b7397",
+      radius: "22px", fontDisplay: "Bricolage Grotesque", fontBody: "DM Sans",
     },
     art: {},
-    copy: { tagline: "Golden hour, good company." },
+    copy: { tagline: "Late lights, good company." },
   },
 ];
