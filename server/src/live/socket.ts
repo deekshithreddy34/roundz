@@ -10,6 +10,7 @@ import { k } from "./keys.js";
 import { INTRO_MAX_CHARS, RECONNECT_GRACE_MS } from "./config.js";
 import { currentSession, isLive } from "./sessions.js";
 import { isBlockedBetween } from "../safety.js";
+import { allowedOrigins } from "../origins.js";
 import {
   applyBlock, computeState, expireRound, joinRoom, leaveRoom, newNotify, submitIntro, vote,
   type Notify, type Profile,
@@ -27,8 +28,7 @@ export const live = {
 
 export function attachSockets(httpServer: HttpServer) {
   // CLIENT_ORIGIN: the website's address when it's served from another domain (e.g. Vercel).
-  const origins = (process.env.CLIENT_ORIGIN ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-  const io = new Server(httpServer, { serveClient: false, cors: origins.length ? { origin: origins, credentials: true } : undefined });
+  const io = new Server(httpServer, { serveClient: false, cors: { origin: allowedOrigins(), credentials: true } });
   const pub = createRedis();
   io.adapter(createAdapter(pub, pub.duplicate()));
 
@@ -62,7 +62,7 @@ export function attachSockets(httpServer: HttpServer) {
   /* ----- who can connect: approved members with a finished profile ----- */
   io.use(async (socket, next) => {
     const fromAuth = typeof socket.handshake.auth?.token === "string" ? socket.handshake.auth.token : "";
-    const userId = verifyToken(fromAuth || (readCookie(socket.handshake.headers.cookie, COOKIE) ?? ""));
+    const userId = fromAuth ? verifyToken(fromAuth, ["session", "socket"]) : verifyToken(readCookie(socket.handshake.headers.cookie, COOKIE) ?? "");
     const user = userId ? await prisma.user.findUnique({ where: { id: userId } }) : null;
     if (!user || !(await isReadyMember(user))) {
       next(new Error("not_allowed"));

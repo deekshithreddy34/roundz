@@ -13,6 +13,7 @@ import Room from "./pages/Room";
 import Matches from "./pages/Matches";
 import Chat from "./pages/Chat";
 import Profile from "./pages/Profile";
+import { Privacy, Terms } from "./pages/Legal";
 
 const page = (el: React.ReactNode) => <PageTransition>{el}</PageTransition>;
 
@@ -28,6 +29,8 @@ function AnimatedRoutes() {
         <Route path="/matches" element={page(<Matches />)} />
         <Route path="/chat/:id" element={page(<Chat />)} />
         <Route path="/profile" element={page(<Profile />)} />
+        <Route path="/privacy" element={page(<Privacy />)} />
+        <Route path="/terms" element={page(<Terms />)} />
       </Routes>
     </AnimatePresence>
   );

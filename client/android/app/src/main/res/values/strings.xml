@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Roundz</string>
+    <string name="title_activity_main">Roundz</string>
+    <string name="package_name">app.roundz.mobile</string>
+    <string name="custom_url_scheme">app.roundz.mobile</string>
+</resources>
