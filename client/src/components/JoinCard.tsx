@@ -31,7 +31,7 @@ function Stepper({ at }: { at: number }) {
                 initial={false}
                 animate={{ scale: current ? [1, 1.15, 1] : 1 }}
                 transition={current ? { duration: 1.6, repeat: Infinity, ease: "easeInOut" } : { duration: 0.2 }}
-                className={`grid size-8 place-items-center rounded-[3px] font-mono text-xs transition-colors ${
+                className={`grid size-8 place-items-center rounded-xl font-mono text-xs transition-colors ${
                   done ? "bg-accent text-accent-ink" : current ? "bg-surface text-accent outline outline-2 outline-accent" : "border border-dashed border-ink/25 text-muted"
                 }`}
               >
@@ -101,7 +101,7 @@ export function JoinCard() {
   if (loading) {
     body = (
       <div className="space-y-4">
-        <div className="h-8 animate-pulse rounded-[3px] bg-tint" />
+        <div className="h-8 animate-pulse rounded-xl bg-tint" />
         <div className="h-40 animate-pulse rounded-soft bg-tint" />
       </div>
     );
@@ -116,7 +116,7 @@ export function JoinCard() {
             { icon: Pen, label: "First name" },
             { icon: Camera, label: "3 good photos" },
           ].map(({ icon: Icon, label }) => (
-            <li key={label} className="space-y-2 rounded-[3px] border border-dashed border-ink/20 px-2 py-3 font-mono text-[10px] font-normal uppercase tracking-[0.1em]">
+            <li key={label} className="space-y-2 rounded-xl border border-dashed border-ink/20 px-2 py-3 font-mono text-[10px] font-normal uppercase tracking-[0.1em]">
               <Icon className="mx-auto size-5 text-accent" />
               {label}
             </li>
@@ -250,7 +250,7 @@ export function JoinCard() {
         )}
         <div className="grid grid-cols-2 gap-2">
           <Link to="/matches" className="btn-ghost py-3 text-sm">
-            <Chat className="size-4" /> Letters
+            <Chat className="size-4" /> Matches
           </Link>
           <Link to="/profile" className="btn-ghost py-3 text-sm">
             <User className="size-4" /> Profile

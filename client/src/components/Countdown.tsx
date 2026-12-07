@@ -19,7 +19,7 @@ export function Countdown({ startsAt, endsAt, size = "md" }: { startsAt: string;
 
   if (now >= start && now < end) {
     return (
-      <p className="inline-flex items-center gap-2.5 rounded-[4px] border border-accent/40 bg-tint px-4 py-2 font-mono text-xs uppercase tracking-[0.16em] text-accent" role="status">
+      <p className="inline-flex items-center gap-2.5 rounded-xl border border-accent/40 bg-tint px-4 py-2 font-mono text-xs uppercase tracking-[0.16em] text-accent" role="status">
         <span className="relative grid size-2.5 place-items-center">
           <span className="animate-radar absolute inset-0 rounded-full bg-accent" />
           <span className="relative size-2.5 rounded-full bg-accent" />

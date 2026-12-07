@@ -70,7 +70,7 @@ export function SafetyButton({ userId, name, roundId, matchId, onDone, className
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={className ?? "inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-muted hover:bg-tint hover:text-ink"}
+        className={className ?? "inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-muted hover:bg-tint hover:text-ink"}
       >
         <Shield className="size-3.5" /> Report or block
       </button>
@@ -97,7 +97,7 @@ export function SafetyButton({ userId, name, roundId, matchId, onDone, className
                 <h2 id="safety-title" className="font-display text-2xl">
                   {done ? (done === "blocked" ? `${name} is blocked` : "Thanks for telling us") : mode === "report" ? `Report ${name}` : mode === "block" ? `Block ${name}?` : `${name}`}
                 </h2>
-                <button type="button" onClick={close} disabled={busy} aria-label="Close" className="grid size-9 shrink-0 place-items-center rounded-[4px] hover:bg-tint">
+                <button type="button" onClick={close} disabled={busy} aria-label="Close" className="grid size-9 shrink-0 place-items-center rounded-xl hover:bg-tint">
                   <Close className="size-4" />
                 </button>
               </div>
@@ -113,11 +113,11 @@ export function SafetyButton({ userId, name, roundId, matchId, onDone, className
                 </div>
               ) : mode === "menu" ? (
                 <div className="space-y-2">
-                  <button ref={first} type="button" onClick={() => setMode("report")} className="w-full rounded-[4px] border-[1.5px] border-line px-4 py-3.5 text-left hover:border-accent/40">
+                  <button ref={first} type="button" onClick={() => setMode("report")} className="w-full rounded-xl border-[1.5px] border-line px-4 py-3.5 text-left hover:border-accent/40">
                     <span className="block font-bold">Report</span>
                     <span className="text-sm text-muted">Tell us something's wrong. We'll review it, and they'll be blocked for you.</span>
                   </button>
-                  <button type="button" onClick={() => setMode("block")} className="w-full rounded-[4px] border-[1.5px] border-line px-4 py-3.5 text-left hover:border-accent/40">
+                  <button type="button" onClick={() => setMode("block")} className="w-full rounded-xl border-[1.5px] border-line px-4 py-3.5 text-left hover:border-accent/40">
                     <span className="block font-bold">Block</span>
                     <span className="text-sm text-muted">Never be paired or chat again. They aren't told.</span>
                   </button>
@@ -136,7 +136,7 @@ export function SafetyButton({ userId, name, roundId, matchId, onDone, className
                   <fieldset className="space-y-2">
                     <legend className="mb-2 text-sm font-bold">What happened?</legend>
                     {reasons.map(([v, label], i) => (
-                      <label key={v} className={`flex cursor-pointer items-center gap-3 rounded-[4px] border-[1.5px] px-4 py-3 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${reason === v ? "border-accent bg-tint" : "border-line hover:border-accent/40"}`}>
+                      <label key={v} className={`flex cursor-pointer items-center gap-3 rounded-xl border-[1.5px] px-4 py-3 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${reason === v ? "border-accent bg-tint" : "border-line hover:border-accent/40"}`}>
                         <input type="radio" name="reason" value={v} checked={reason === v} onChange={() => setReason(v)} className="accent-[var(--color-accent)]" autoFocus={i === 0} />
                         {label}
                       </label>

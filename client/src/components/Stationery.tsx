@@ -37,7 +37,7 @@ export function WaxSeal({ size = 56, className = "", children, press = false }: 
 export function Stamp({ children, className = "", rotate = 0, label }: { children: ReactNode; className?: string; rotate?: number; label?: string }) {
   return (
     <span className={`stamp relative ${className}`} style={{ rotate: `${rotate}deg` }}>
-      <span className="block overflow-hidden">{children}</span>
+      <span className="block overflow-hidden rounded-[calc(var(--radius)*0.45)]">{children}</span>
       {label && <span className="absolute bottom-2 right-2 font-mono text-[9px] font-medium uppercase tracking-widest text-white mix-blend-difference">{label}</span>}
     </span>
   );
@@ -88,7 +88,7 @@ export function Envelope({
   return (
     <div className={`relative aspect-[8/5] [perspective:1200px] ${className}`}>
       {/* back of the envelope */}
-      <div className="absolute inset-0 rounded-[4px]" style={{ background: paper, boxShadow: "var(--shadow-lift)" }} />
+      <div className="absolute inset-0 rounded-xl" style={{ background: paper, boxShadow: "var(--shadow-lift)" }} />
       {/* the letter */}
       {letter && (
         <motion.div
@@ -102,7 +102,7 @@ export function Envelope({
       )}
       {/* front pocket: the two side folds and the bottom fold */}
       <div
-        className="absolute inset-0 z-[2] rounded-[4px]"
+        className="absolute inset-0 z-[2] rounded-xl"
         style={{
           background: `linear-gradient(160deg, ${tint}, ${paper})`,
           backgroundImage: "var(--grain)",
@@ -144,5 +144,5 @@ export function Envelope({
 
 /** A sheet of writing paper. `ruled` draws the lines. */
 export function Letter({ children, className = "", ruled = false }: { children: ReactNode; className?: string; ruled?: boolean }) {
-  return <div className={`${ruled ? "ruled" : "card"} relative rounded-[3px] shadow-[var(--shadow-soft)] ${className}`}>{children}</div>;
+  return <div className={`${ruled ? "ruled" : "card"} relative rounded-xl shadow-[var(--shadow-soft)] ${className}`}>{children}</div>;
 }

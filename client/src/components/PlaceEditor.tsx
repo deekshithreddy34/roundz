@@ -51,7 +51,7 @@ export function PlaceEditor({ place, onSaved }: { place: Place | null; onSaved: 
         <legend className="sr-only">Kind of place</legend>
         <div className="grid grid-cols-3 gap-2">
           {kinds.map(([v, label]) => (
-            <label key={v} className={`cursor-pointer rounded-[4px] border-[1.5px] px-2 py-3 text-center text-sm font-semibold transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${kind === v ? "border-accent bg-tint text-accent" : "border-line hover:border-accent/40"}`}>
+            <label key={v} className={`cursor-pointer rounded-xl border-[1.5px] px-2 py-3 text-center text-sm font-semibold transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${kind === v ? "border-accent bg-tint text-accent" : "border-line hover:border-accent/40"}`}>
               <input type="radio" name="placeKind" value={v} checked={kind === v} onChange={() => (setKind(v), setMsg(null))} className="sr-only" />
               {label}
             </label>
@@ -72,7 +72,7 @@ export function PlaceEditor({ place, onSaved }: { place: Place | null; onSaved: 
         {suggestions.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Names other members use">
             {suggestions.map((s) => (
-              <button key={s} type="button" onClick={() => (setName(s), setSuggestions([]))} className="rounded-[3px] border border-line px-2 py-1 text-xs hover:border-accent/50">
+              <button key={s} type="button" onClick={() => (setName(s), setSuggestions([]))} className="rounded-xl border border-line px-2 py-1 text-xs hover:border-accent/50">
                 {s}
               </button>
             ))}

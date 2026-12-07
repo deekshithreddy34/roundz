@@ -34,9 +34,9 @@ function mix(a: string, b: string, t: number) {
 
 export function useThemeColors() {
   const { theme } = useSessionTheme();
-  const accent = theme?.tokens.accent ?? "#17151c";
+  const accent = theme?.tokens.accent ?? "#ff3d8b";
   // Hearts always wear the love colour, whatever the week's brand colour is.
-  const love = theme?.tokens.like ?? "#ff3b6b";
+  const love = theme?.tokens.like ?? "#ff2e74";
   return useMemo(() => ({ accent, love, love2: mix(love, "#ffad6b", 0.45) }), [accent, love]);
 }
 

@@ -36,7 +36,7 @@ function Choice<T extends string>({
           return (
             <label
               key={v}
-              className={`relative cursor-pointer rounded-[4px] border-[1.5px] px-2 py-3.5 text-center text-sm font-semibold transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${
+              className={`relative cursor-pointer rounded-xl border-[1.5px] px-2 py-3.5 text-center text-sm font-semibold transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${
                 on ? "border-accent bg-tint text-accent" : "border-line bg-surface hover:border-accent/40"
               }`}
             >
@@ -103,7 +103,7 @@ export function ProfileForm() {
         </label>
         <textarea id="bio" value={bio} onChange={(e) => setBio(e.target.value)} maxLength={300} rows={3} className="field resize-none" placeholder="What you love doing, what you're into lately…" />
       </div>
-      <label className="flex cursor-pointer items-center justify-between gap-4 rounded-[4px] border-[1.5px] border-line px-4 py-3.5 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent">
+      <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border-[1.5px] border-line px-4 py-3.5 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent">
         <span>
           <span className="block font-bold">I'm 18 or older</span>
           <span className="text-muted">Required to join</span>

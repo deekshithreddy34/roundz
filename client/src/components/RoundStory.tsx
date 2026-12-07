@@ -89,7 +89,7 @@ function RevealScreen() {
         open={open}
         className="w-full"
         letter={
-          <div className="card h-full rounded-[3px] px-4 py-3">
+          <div className="card h-full rounded-xl px-4 py-3">
             <p className="font-display text-base italic text-muted">Dear you,</p>
             <p className="mt-1 font-display text-[15px] leading-snug">{INTRO_THEIRS}</p>
           </div>

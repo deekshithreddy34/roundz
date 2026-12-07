@@ -32,7 +32,7 @@ export function DeleteAccount() {
   }
 
   return (
-    <form onSubmit={remove} className="space-y-3 rounded-[4px] border-[1.5px] border-accent/40 p-4">
+    <form onSubmit={remove} className="space-y-3 rounded-xl border-[1.5px] border-accent/40 p-4">
       <p className="text-sm">
         This deletes your profile, photos, matches and messages for good. People you've written to won't see your letters any more. It can't be
         undone.

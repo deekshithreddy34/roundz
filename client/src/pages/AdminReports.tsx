@@ -66,7 +66,7 @@ function ReportCard({ r, onDone }: { r: Report; onDone: () => void }) {
         <div className="space-y-2">
           <div className="grid grid-cols-3 gap-1.5">
             {r.reported.photos.map((src, i) => (
-              <button key={src} onClick={() => setZoom(src)} aria-label={`Enlarge photo ${i + 1}`} className="overflow-hidden rounded-[4px]">
+              <button key={src} onClick={() => setZoom(src)} aria-label={`Enlarge photo ${i + 1}`} className="overflow-hidden rounded-xl">
                 <img src={src} alt="" className="aspect-[4/5] w-full object-cover" />
               </button>
             ))}
@@ -78,7 +78,7 @@ function ReportCard({ r, onDone }: { r: Report; onDone: () => void }) {
           {r.details && (
             <div>
               <p className="mb-1 font-bold">What they told us</p>
-              <p className="whitespace-pre-line rounded-[4px] bg-tint p-3">{r.details}</p>
+              <p className="whitespace-pre-line rounded-xl bg-tint p-3">{r.details}</p>
             </div>
           )}
           {r.intros.length > 0 && (
@@ -86,7 +86,7 @@ function ReportCard({ r, onDone }: { r: Report; onDone: () => void }) {
               <p className="mb-1 font-bold">Round letters</p>
               <ul className="space-y-1.5">
                 {r.intros.map((i, n) => (
-                  <li key={n} className={`rounded-[4px] p-3 ${i.from === r.reported.id ? "bg-tint" : "border border-line"}`}>
+                  <li key={n} className={`rounded-xl p-3 ${i.from === r.reported.id ? "bg-tint" : "border border-line"}`}>
                     <span className="font-semibold">{nameOf(i.from)}:</span> {i.text}
                   </li>
                 ))}
@@ -98,7 +98,7 @@ function ReportCard({ r, onDone }: { r: Report; onDone: () => void }) {
               <p className="mb-1 font-bold">Last {r.messages.length} chat messages</p>
               <ul className="max-h-64 space-y-1.5 overflow-y-auto">
                 {r.messages.map((m, n) => (
-                  <li key={n} className={`rounded-[4px] p-2.5 ${m.senderId === r.reported.id ? "bg-tint" : "border border-line"}`}>
+                  <li key={n} className={`rounded-xl p-2.5 ${m.senderId === r.reported.id ? "bg-tint" : "border border-line"}`}>
                     <span className="font-semibold">{nameOf(m.senderId)}:</span> {m.body}
                   </li>
                 ))}
@@ -137,7 +137,7 @@ function ReportCard({ r, onDone }: { r: Report; onDone: () => void }) {
 
       {zoom && (
         <button onClick={() => setZoom(null)} className="fixed inset-0 z-50 grid place-items-center bg-ink/70 p-6" aria-label="Close photo">
-          <img src={zoom} alt="" className="max-h-full max-w-full rounded-[4px]" />
+          <img src={zoom} alt="" className="max-h-full max-w-full rounded-xl" />
         </button>
       )}
     </article>
