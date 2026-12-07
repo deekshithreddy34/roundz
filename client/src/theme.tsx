@@ -47,6 +47,18 @@ export function applyTheme(theme: Theme) {
   loadGoogleFont(t.fontBody);
 }
 
+/**
+ * Preview deployments (Vercel builds of a branch) talk to the live server, which runs main and so
+ * sends main's weekly theme. On a design branch that would paint the new layout in the old colours.
+ * Previews therefore ignore the server's theme and keep the look built into the app (index.css).
+ * Trying on a look by hand still works.
+ */
+export function isPreviewHost(hostname: string, vercelEnv?: string) {
+  if (vercelEnv) return vercelEnv === "preview";
+  return hostname.endsWith(".vercel.app") && hostname.includes("-git-");
+}
+const useBuiltInLook = typeof window !== "undefined" && isPreviewHost(window.location.hostname, import.meta.env.VITE_VERCEL_ENV);
+
 type Ctx = {
   next: NextSession | null;
   /** The theme on screen: the preview if there is one, else the next session's. */
@@ -63,7 +75,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     api<NextSession>("/sessions/next").then(setNext).catch(() => {});
   }, []);
 
-  const theme = preview ?? next?.theme ?? null;
+  const theme = preview ?? (useBuiltInLook ? null : next?.theme) ?? null;
 
   useEffect(() => {
     if (theme) applyTheme(theme);
