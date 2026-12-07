@@ -150,25 +150,6 @@ function CameraRig({ base = [0, 3.9, 9.2] as [number, number, number], strength 
   return null;
 }
 
-/** A glossy 3D heart that turns slowly and beats now and then. */
-function SpinningHeart({ color }: { color: string }) {
-  const geometry = useHeartGeometry(5);
-  const ref = useRef<THREE.Mesh>(null);
-  useFrame((state) => {
-    if (!ref.current) return;
-    const t = state.clock.elapsedTime;
-    ref.current.rotation.y = t * 0.8;
-    const b = t % 1.8;
-    const pulse = b < 0.15 ? Math.sin((b / 0.15) * Math.PI) * 0.08 : b > 0.3 && b < 0.45 ? Math.sin(((b - 0.3) / 0.15) * Math.PI) * 0.05 : 0;
-    ref.current.scale.setScalar(1 + pulse);
-  });
-  return (
-    <mesh ref={ref} geometry={geometry}>
-      <HeartMaterial color={color} />
-    </mesh>
-  );
-}
-
 /* ---------- room ---------- */
 
 const SEATS = 10;
@@ -192,14 +173,14 @@ function Thread({ a, b, color }: { a: number; b: number; color: string }) {
 const NAMES = ["you", "Ananya", "Kabir", "Meera", "Arjun", "Tara", "Dev", "Zoya", "Neel", "Riya"];
 
 /**
- * A seat drawn once into a canvas texture: the person's portrait in a story-style circle with a
- * glowing gradient ring, and their name on a glass pill. Plain WebGL sprites instead of DOM overlays.
+ * A seat drawn once into a canvas texture: an envelope addressed by hand, with the person's
+ * portrait as the stamp and a postmark over it. Plain WebGL sprites instead of DOM overlays.
  */
-function useSeatTexture(filled: boolean, you: boolean, seed: number, ink: string, love: string, name: string) {
+function useSeatTexture(filled: boolean, you: boolean, seed: number, ink: string, name: string) {
   const [texture, setTexture] = useState<THREE.CanvasTexture | null>(null);
   useEffect(() => {
-    const W = 256;
-    const H = 300;
+    const W = 320;
+    const H = 220;
     const canvas = document.createElement("canvas");
     canvas.width = W;
     canvas.height = H;
@@ -215,23 +196,22 @@ function useSeatTexture(filled: boolean, you: boolean, seed: number, ink: string
         return t;
       });
     };
-    const cx = W / 2, cy = 120, r = 92;
+    const x = 10, y = 10, w = W - 20, h = H - 20;
     if (!filled) {
-      // an open seat: a faint dashed circle waiting for someone
-      ctx.setLineDash([12, 10]);
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = "rgba(255,255,255,0.32)";
-      ctx.fillStyle = "rgba(255,255,255,0.06)";
+      // an empty place: a pencilled outline of an envelope
+      ctx.setLineDash([10, 8]);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(34,48,60,0.28)";
+      ctx.fillStyle = "rgba(251,248,241,0.35)";
       ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.roundRect(x, y, w, h, 6);
       ctx.fill();
       ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = "rgba(255,255,255,0.45)";
-      ctx.font = "600 64px Geist, system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("+", cx, cy + 2);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(W / 2, y + h * 0.52);
+      ctx.lineTo(x + w, y);
+      ctx.stroke();
       finish();
       return () => {
         cancelled = true;
@@ -240,73 +220,112 @@ function useSeatTexture(filled: boolean, you: boolean, seed: number, ink: string
     const svg = renderToStaticMarkup(<Portrait seed={seed} />).replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="250"');
     const img = new Image();
     const draw = () => {
-      // glow behind the ring
+      // envelope
       ctx.save();
-      ctx.shadowColor = you ? love : ink;
-      ctx.shadowBlur = 34;
-      const g = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
-      g.addColorStop(0, you ? love : ink);
-      g.addColorStop(1, "#ffb38a");
-      ctx.fillStyle = g;
+      ctx.shadowColor = "rgba(40,30,15,0.28)";
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetY = 5;
+      ctx.fillStyle = "#fbf8f1";
       ctx.beginPath();
-      ctx.arc(cx, cy, r + 8, 0, Math.PI * 2);
+      ctx.roundRect(x, y, w, h, 5);
       ctx.fill();
       ctx.restore();
-      // dark gap, then the portrait
-      ctx.fillStyle = "#0e0814";
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(cx, cy, r - 7, 0, Math.PI * 2);
-      ctx.clip();
-      ctx.drawImage(img, cx - r, cy - r * 0.95, r * 2, r * 2.5);
-      ctx.restore();
-      // name on a glass pill
-      const label = you ? "you" : name;
-      ctx.font = "600 34px Geist, system-ui, sans-serif";
-      const tw = ctx.measureText(label).width + 36;
-      ctx.fillStyle = you ? love : "rgba(20,12,30,0.78)";
-      ctx.strokeStyle = "rgba(255,255,255,0.22)";
+      if (you) {
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = ink;
+        ctx.beginPath();
+        ctx.roundRect(x + 2.5, y + 2.5, w - 5, h - 5, 4);
+        ctx.stroke();
+      }
+      // folds
+      ctx.strokeStyle = "rgba(34,48,60,0.13)";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(cx - tw / 2, H - 62, tw, 50, 25);
-      ctx.fill();
+      ctx.moveTo(x, y + h);
+      ctx.lineTo(x + w * 0.4, y + h * 0.45);
+      ctx.moveTo(x + w, y + h);
+      ctx.lineTo(x + w * 0.6, y + h * 0.45);
       ctx.stroke();
+      // stamp with perforated edge
+      const sx = x + w - 86, sy = y + 16, sw = 66, sh = 80;
       ctx.fillStyle = "#ffffff";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(label, cx, H - 36);
+      ctx.fillRect(sx, sy, sw, sh);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(sx + 5, sy + 5, sw - 10, sh - 10);
+      ctx.clip();
+      ctx.drawImage(img, sx + 5, sy + 5, sw - 10, (sw - 10) * 1.25);
+      ctx.restore();
+      ctx.globalCompositeOperation = "destination-out";
+      for (let i = 0; i <= 8; i++) {
+        for (const [px, py] of [[sx + (i * sw) / 8, sy], [sx + (i * sw) / 8, sy + sh], [sx, sy + (i * sh) / 8], [sx + sw, sy + (i * sh) / 8]]) {
+          ctx.beginPath();
+          ctx.arc(px, py, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.globalCompositeOperation = "source-over";
+      // postmark
+      ctx.strokeStyle = ink;
+      ctx.globalAlpha = 0.7;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(sx - 6, sy + 44, 30, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      for (const dy of [-10, 0, 10]) {
+        for (let k = 0; k <= 40; k++) {
+          const px = sx - 40 + k * 2.2;
+          const py = sy + 44 + dy + Math.sin(k * 0.6) * 3;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      // handwritten address
+      ctx.fillStyle = "#22303c";
+      ctx.font = "600 44px Caveat, 'Segoe Print', cursive";
+      ctx.textBaseline = "alphabetic";
+      ctx.fillText(you ? "you" : name, x + 26, y + h - 52);
+      ctx.strokeStyle = "rgba(34,48,60,0.22)";
+      ctx.lineWidth = 1.5;
+      for (const ly of [h - 40, h - 18]) {
+        ctx.beginPath();
+        ctx.moveTo(x + 24, y + ly);
+        ctx.lineTo(x + w * 0.62, y + ly);
+        ctx.stroke();
+      }
       finish();
     };
     img.onload = () => {
-      (document.fonts?.load("600 34px Geist") ?? Promise.resolve()).catch(() => {}).finally(draw);
+      // Wait for the handwriting font so the address isn't drawn in a fallback face.
+      (document.fonts?.load("600 44px Caveat") ?? Promise.resolve()).catch(() => {}).finally(draw);
     };
     img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
     return () => {
       cancelled = true;
     };
-  }, [filled, you, seed, ink, love, name]);
+  }, [filled, you, seed, ink, name]);
   useEffect(() => () => texture?.dispose(), [texture]);
   return texture;
 }
 
-function Seat({ i, filled, you, seed, ring, love }: { i: number; filled: boolean; you: boolean; seed: number; ring: string; love: string }) {
+function Seat({ i, filled, you, seed, ring }: { i: number; filled: boolean; you: boolean; seed: number; ring: string }) {
   const [x, , z] = seatPos(i);
-  const texture = useSeatTexture(filled, you, seed, ring, love, NAMES[i % NAMES.length]!);
+  const texture = useSeatTexture(filled, you, seed, ring, NAMES[i % NAMES.length]!);
   return (
     <group position={[x, 0, z]}>
       <Float speed={2} rotationIntensity={0} floatIntensity={0.6} floatingRange={[0.05, 0.25]}>
         {texture && (
-          <sprite position={[0, 0.62, 0]} scale={[0.78, 0.91, 1]}>
+          <sprite position={[0, 0.5, 0]} scale={[1.02, 0.7, 1]}>
             <spriteMaterial map={texture} transparent depthWrite={false} />
           </sprite>
         )}
       </Float>
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.01, 0]}>
         <ringGeometry args={[0.22, 0.3, 40]} />
-        <meshBasicMaterial color={filled ? ring : "#ffffff"} transparent opacity={filled ? 0.9 : 0.12} />
+        <meshBasicMaterial color={filled ? "#ffffff" : "#000000"} transparent opacity={filled ? 0.7 : 0.08} />
       </mesh>
     </group>
   );
@@ -320,37 +339,29 @@ function Room({ color, heart: heartColor, filled, pairs, you }: { color: string;
   return (
     <>
       <group ref={group}>
-        {/* the table: dark glass with a neon rim and a warm glow in the middle */}
+        {/* the table */}
         <mesh rotation-x={-Math.PI / 2}>
           <circleGeometry args={[R + 0.75, 96]} />
-          <meshStandardMaterial color="#160d20" roughness={0.65} metalness={0} envMapIntensity={0.25} transparent opacity={0.94} />
+          <meshBasicMaterial color="#fbf8f1" transparent opacity={0.55} />
         </mesh>
-        <mesh rotation-x={-Math.PI / 2} position={[0, 0.004, 0]}>
-          <circleGeometry args={[1.5, 64]} />
-          <meshBasicMaterial color={heartColor} transparent opacity={0.12} />
-        </mesh>
-        <mesh rotation-x={-Math.PI / 2} position={[0, 0.01, 0]}>
-          <torusGeometry args={[R + 0.75, 0.03, 12, 200]} />
-          <meshBasicMaterial color={color} toneMapped={false} />
-        </mesh>
-        <mesh rotation-x={-Math.PI / 2} position={[0, 0.006, 0]}>
+        <mesh rotation-x={-Math.PI / 2} position={[0, 0.005, 0]}>
           <torusGeometry args={[R, 0.012, 12, 200]} />
-          <meshBasicMaterial color="#ffb38a" transparent opacity={0.4} />
+          <meshBasicMaterial color={color} transparent opacity={0.35} />
         </mesh>
         {Array.from({ length: SEATS }, (_, i) => (
-          <Seat key={i} i={i} filled={i < filled} you={you && i === 0} seed={i * 7 + 3} ring={color} love={heartColor} />
+          <Seat key={i} i={i} filled={i < filled} you={you && i === 0} seed={i * 7 + 3} ring={color} />
         ))}
         {Array.from({ length: Math.min(pairs, Math.floor((filled - (you ? 1 : 0)) / 2)) }, (_, p) => (
           <Thread key={p} a={p * 2 + (you ? 1 : 0)} b={p * 2 + (you ? 2 : 1)} color={heartColor} />
         ))}
       </group>
       <Float speed={1.6} rotationIntensity={0.15} floatIntensity={0.8}>
-        <group position={[0, 1.55, 0]} scale={1.15}>
-          <SpinningHeart color={heartColor} />
+        <group position={[0, 1.25, 0]} scale={0.78}>
+          <WaxSeal3D color={heartColor} />
         </group>
       </Float>
       <ContactShadows position={[0, 0.001, 0]} opacity={0.35} scale={6} blur={2.6} far={3} color={color} />
-      <Sparkles count={70} scale={[8, 3.5, 8]} position={[0, 1.4, 0]} size={2.2} speed={0.3} color="#ffb38a" opacity={0.6} />
+      <Sparkles count={50} scale={[8, 3.5, 8]} position={[0, 1.4, 0]} size={1.6} speed={0.25} color={color} opacity={0.35} />
     </>
   );
 }

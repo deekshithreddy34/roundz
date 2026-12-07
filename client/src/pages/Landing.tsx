@@ -27,16 +27,16 @@ const facts = [
 
 /** The starter weekly looks. Hovering one restyles this whole page with it. */
 const looks: Theme[] = [
-  look("Evening", "#0e0814", "#1c1226", "#fbf1f6", "#b3a0bf", "#ff3d8b", "#ffffff", "Instrument Serif", "Geist"),
-  look("Midnight Lilac", "#0d0b1f", "#19163a", "#f1eeff", "#9e98c7", "#a78bfa", "#ffffff", "Fraunces", "Manrope"),
-  look("Ocean Night", "#06171c", "#0e2830", "#eafbfb", "#8fb5b8", "#2dd4bf", "#04211d", "Young Serif", "Nunito Sans"),
-  look("Sunset Spritz", "#fff1ea", "#ffffff", "#2a1420", "#8a6474", "#ff5a5f", "#ffffff", "DM Serif Display", "DM Sans"),
+  look("Letters", "#ebe4d6", "#22303c", "#66707a", "#2f5d7c", "Newsreader", "Instrument Sans"),
+  look("Sage Sunday", "#e6e9df", "#1f2a22", "#6c786f", "#4f8a64", "DM Serif Display", "DM Sans"),
+  look("Golden Hour", "#efe3d0", "#2d1f14", "#86705c", "#e9803b", "Young Serif", "Nunito Sans"),
+  look("Lavender Letters", "#e6e2ea", "#221b33", "#766d8c", "#7a5bd6", "Gloock", "Manrope"),
 ];
-function look(name: string, bg: string, surface: string, text: string, muted: string, accent: string, accentText: string, fontDisplay: string, fontBody: string): Theme {
+function look(name: string, bg: string, text: string, muted: string, accent: string, fontDisplay: string, fontBody: string): Theme {
   return {
     id: `look-${name}`,
     name,
-    tokens: { bg, surface, text, muted, accent, accentText, like: "#ff4d7d", pass: "#6f6582", radius: "18px", fontDisplay, fontBody },
+    tokens: { bg, surface: "#fbf8f1", text, muted, accent, accentText: "#ffffff", like: "#e0365e", pass: "#8d8a83", radius: "6px", fontDisplay, fontBody },
     art: {},
     copy: {},
   };
@@ -124,7 +124,7 @@ function Invitation({ when }: { when: string }) {
       <Envelope
         open={open}
         letter={
-          <div className="card h-full rounded-xl px-6 py-5">
+          <div className="card h-full rounded-[3px] px-6 py-5">
             <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted">An invitation</p>
             <p className="mt-2 font-display text-2xl italic leading-tight">Dear you,</p>
             <p className="mt-1 text-sm leading-relaxed text-muted">Ten people, one table, {when}. Bring three good photos and something to say.</p>
@@ -167,7 +167,7 @@ export default function Landing() {
       <NavBar>
         {theme && (
           <span className="chip hidden lg:inline-flex">
-            <span className="size-2 rounded-xl bg-accent" /> This week · <span className="text-ink">{trying ?? next?.theme.name ?? theme.name}</span>
+            <span className="size-2 rounded-[2px] bg-accent" /> This week · <span className="text-ink">{trying ?? next?.theme.name ?? theme.name}</span>
           </span>
         )}
         {!me && (
@@ -344,9 +344,9 @@ export default function Landing() {
                   >
                     <div className="relative h-56 transition-transform duration-500 group-hover:-translate-y-2" style={{ rotate: `${[-2, 1.5, -1, 2][i]}deg` }}>
                       {/* envelope behind */}
-                      <div className="absolute inset-x-4 bottom-0 top-10 rounded-xl shadow-[var(--shadow-soft)]" style={{ background: t.bg, backgroundImage: "var(--grain)" }} />
+                      <div className="absolute inset-x-4 bottom-0 top-10 rounded-[3px] shadow-[var(--shadow-soft)]" style={{ background: t.bg, backgroundImage: "var(--grain)" }} />
                       {/* the sheet */}
-                      <div className={`absolute inset-x-0 bottom-6 top-0 space-y-3 rounded-xl p-5 shadow-[var(--shadow-lift)] transition ${on ? "ring-2" : ""}`} style={{ background: t.surface, color: t.text, ["--tw-ring-color" as string]: t.accent }}>
+                      <div className={`absolute inset-x-0 bottom-6 top-0 space-y-3 rounded-[3px] p-5 shadow-[var(--shadow-lift)] transition ${on ? "ring-2" : ""}`} style={{ background: t.surface, color: t.text, ["--tw-ring-color" as string]: t.accent }}>
                         <p className="text-5xl" style={{ fontFamily: `"${t.fontDisplay}", Georgia, serif` }}>
                           Aa
                         </p>
@@ -354,7 +354,7 @@ export default function Landing() {
                           Dear you, I hope this finds you well…
                         </p>
                         <div className="flex items-center gap-2 pt-1">
-                          <span className="h-8 flex-1 rounded-xl text-center font-mono text-[10px] uppercase leading-8 tracking-widest" style={{ background: t.accent, color: t.accentText }}>
+                          <span className="h-8 flex-1 rounded-[4px] text-center font-mono text-[10px] uppercase leading-8 tracking-widest" style={{ background: t.accent, color: t.accentText }}>
                             Take a seat
                           </span>
                           <span className="wax size-8" />

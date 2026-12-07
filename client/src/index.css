@@ -1,25 +1,20 @@
 @import "tailwindcss";
 
 /*
-  Design system: "Evening"
+  Design system: "Letters"
   ------------------------
-  Roundz happens one evening a week, around a table, in real time. The interface is that
-  evening: a deep plum night, warm light from the table (the sunset gradient), and a few
-  coloured glows in the dark (violet, teal, amber). Love is the brightest thing on screen.
-
-  Inspiration: Linear and Raycast (dark surfaces with hairline borders and inner highlights),
-  Apple (big type, generous space), Emil Kowalski (springy, interruptible motion).
+  The product is correspondence: you write first, intros arrive sealed, and a mutual yes is
+  sealed in wax. So the interface is stationery: paper, ink, postmarks, stamps and handwriting.
 
   Every colour still comes from the weekly theme's tokens (see theme.tsx), so a new theme
-  re-colours the whole product while layout and controls stay exactly where they are.
-  Light themes work too: every mix below is relative to the theme's own bg/surface/text.
+  re-inks the whole product while layout and controls stay exactly where they are.
 
   Palette roles
-    bg / surface / ink / muted   night, glass, text, secondary text
-    accent                       the week's colour (buttons, focus, active states)
-    like                         love: hearts, Like, matches, unread dots
-    glow-1..3                    ambient colours behind content (violet, teal, amber)
-    tint / pastel-1..4           quiet fills, derived from the colours above
+    bg / surface / ink / muted   desk, paper, ink, pencil
+    accent                       the week's ink colour (buttons, focus, active states)
+    like                         wax pink, reserved for love: seals, hearts, Like, unread dots
+    tint                         a wash of ink, for quiet fills
+    pastel-1..4                  soft paper colours for illustrations
 */
 @theme inline {
   --color-bg: var(--bg);
@@ -32,55 +27,50 @@
   --color-like: var(--like);
   --color-like-2: var(--like-2);
   --color-pass: var(--pass);
-  --color-glow-1: var(--glow-1);
-  --color-glow-2: var(--glow-2);
-  --color-glow-3: var(--glow-3);
-  --color-tint: color-mix(in srgb, var(--accent) 12%, var(--surface));
-  --color-line: color-mix(in srgb, var(--text) 12%, transparent);
-  --color-pastel-1: color-mix(in srgb, var(--like) 22%, var(--surface));
-  --color-pastel-2: color-mix(in srgb, var(--glow-3) 24%, var(--surface));
-  --color-pastel-3: color-mix(in srgb, var(--glow-2) 22%, var(--surface));
-  --color-pastel-4: color-mix(in srgb, var(--glow-1) 24%, var(--surface));
+  --color-tint: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  --color-line: color-mix(in srgb, var(--text) 13%, transparent);
+  --color-pastel-1: color-mix(in srgb, var(--accent) 10%, #f6efe2);
+  --color-pastel-2: #f4e6c4;
+  --color-pastel-3: #dfe8dc;
+  --color-pastel-4: #e3e2ee;
   --radius-theme: var(--radius);
   --radius-soft: calc(var(--radius) * 0.7);
   --radius-xl2: calc(var(--radius) * 1.6);
   --font-display: var(--font-display);
   --font-body: var(--font-body);
-  --font-mono: "Geist Mono", ui-monospace, monospace;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
   --font-hand: "Caveat", "Segoe Print", cursive;
-  /* Shadows sink into the dark; the light comes from coloured glows instead. */
-  --shadow-soft: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 1px 2px rgb(0 0 0 / 0.25), 0 12px 32px -14px rgb(0 0 0 / 0.55);
-  --shadow-lift: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 6px 14px rgb(0 0 0 / 0.3), 0 32px 64px -20px rgb(0 0 0 / 0.7);
-  --shadow-accent: 0 8px 24px -6px color-mix(in srgb, var(--accent) 65%, transparent);
-  --shadow-love: 0 10px 30px -6px color-mix(in srgb, var(--like) 70%, transparent);
-  --animate-pop: pop 380ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
-  --animate-rise: rise 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  /* Paper casts a short, crisp shadow, not a soft glow. */
+  --shadow-soft: 0 1px 0 rgb(40 30 15 / 0.05), 0 2px 3px rgb(40 30 15 / 0.06), 0 10px 22px -12px rgb(40 30 15 / 0.22);
+  --shadow-lift: 0 1px 0 rgb(40 30 15 / 0.05), 0 4px 8px rgb(40 30 15 / 0.07), 0 28px 48px -18px rgb(40 30 15 / 0.32);
+  --shadow-accent: 0 2px 0 color-mix(in srgb, var(--accent) 70%, #000);
+  --shadow-love: 0 3px 10px color-mix(in srgb, var(--like) 40%, transparent);
+  --animate-pop: pop 280ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  --animate-rise: rise 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 :root {
-  /* Default look, "Evening": midnight plum, hot pink warming to peach, violet and teal glows. */
-  --bg: #0e0814;
-  --surface: #1c1226;
-  --text: #fbf1f6;
-  --muted: #b3a0bf;
-  --accent: #ff3d8b;
-  --accent-text: #ffffff;
-  --like: #ff2e74;
-  --pass: #6f6582;
-  --radius: 18px;
-  --font-display: "Instrument Serif", Georgia, serif;
-  --font-body: "Geist", system-ui, sans-serif;
-  --glow-1: #8b5cf6;
-  --glow-2: #22d3c5;
-  --glow-3: #ffb38a;
-  --accent-2: color-mix(in oklab, var(--accent) 55%, var(--glow-3));
-  /* The table's light: the week's colour warming into amber. */
-  --grad: linear-gradient(120deg, var(--accent) 0%, color-mix(in oklab, var(--accent) 45%, #ff8a5c) 55%, var(--glow-3) 100%);
-  --like-2: color-mix(in oklab, var(--like) 55%, #ff9a5c);
-  --grad-love: linear-gradient(135deg, color-mix(in oklab, var(--like) 75%, var(--glow-1)) 0%, var(--like) 45%, var(--like-2) 100%);
-  /* Very faint film grain, so large dark areas don't band. */
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.06'/%3E%3C/svg%3E");
-  color-scheme: dark;
+  /* Default look, "Letters": cream paper on a warm desk, blue-black ink, pink wax. */
+  --bg: #ebe4d6;
+  --surface: #fbf8f1;
+  --text: #22303c;
+  --muted: #66707a;
+  --accent: #2f5d7c;
+  --accent-text: #fbf8f1;
+  --like: #e0365e;
+  --pass: #8d8a83;
+  --radius: 6px;
+  --font-display: "Newsreader", Georgia, serif;
+  --font-body: "Instrument Sans", system-ui, sans-serif;
+  --accent-2: color-mix(in oklab, var(--accent) 80%, #ffffff);
+  /* Ink is flat. Kept as a variable so older components that ask for "the gradient" get ink. */
+  --grad: linear-gradient(var(--accent), var(--accent));
+  /* Wax: a lit dome of the love colour. */
+  --like-2: color-mix(in oklab, var(--like) 62%, #ff9f6b);
+  --grad-love: radial-gradient(circle at 34% 28%, color-mix(in oklab, var(--like) 55%, #fff) 0%, var(--like) 42%, color-mix(in oklab, var(--like) 72%, #000) 100%);
+  /* Fine paper grain, drawn once as SVG noise. */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .25 0 0 0 0 .2 0 0 0 0 .12 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.35'/%3E%3C/svg%3E");
+  color-scheme: light;
 }
 
 html,
@@ -95,136 +85,80 @@ body {
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  transition: background-color 400ms ease, color 400ms ease;
+  transition: background-color 300ms ease, color 300ms ease;
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--accent) 40%, transparent);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
-/* The night sky behind every page: three slow coloured glows plus grain. */
+/* The desk: grain plus a faint lamp-light falloff toward the corners. */
 .page-glow {
   background:
-    radial-gradient(60% 45% at 12% 0%, color-mix(in srgb, var(--glow-1) 30%, transparent), transparent 70%),
-    radial-gradient(50% 40% at 95% 10%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 70%),
-    radial-gradient(60% 50% at 70% 100%, color-mix(in srgb, var(--glow-2) 14%, transparent), transparent 70%),
+    radial-gradient(70% 55% at 50% 0%, color-mix(in srgb, #fff 35%, transparent), transparent 70%),
+    radial-gradient(120% 90% at 50% 40%, transparent 55%, color-mix(in srgb, var(--text) 7%, transparent)),
     var(--grain),
     var(--bg);
   background-attachment: fixed;
 }
 
-/* A soft spotlight that drifts behind hero content. */
-.aurora {
-  position: absolute;
-  inset: -20%;
-  z-index: -1;
-  pointer-events: none;
-  filter: blur(60px);
-  opacity: 0.55;
-  background:
-    radial-gradient(30% 30% at 30% 40%, var(--glow-1), transparent 70%),
-    radial-gradient(25% 25% at 70% 35%, var(--accent), transparent 70%),
-    radial-gradient(28% 28% at 55% 75%, var(--glow-2), transparent 70%);
-  animation: aurora 18s ease-in-out infinite alternate;
-}
-
 /* ---------- type ---------- */
 
-/* Display type: elegant serif. Italic words glow with the table's light. */
+/* Display type: the letter's voice. Italic words are what a person would underline. */
 .display-em {
   font-style: italic;
   font-weight: 400;
-  background: var(--grad);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  padding-right: 0.06em;
 }
 
 @utility font-mono {
   font-family: var(--font-mono);
 }
 
+/* Handwritten notes in the margins. */
 @utility hand {
   font-family: var(--font-hand);
   font-weight: 600;
   letter-spacing: 0;
 }
 
-/* Small label above section titles: a lit dot, then the words. */
+/* Small uppercase postal label above section titles. */
 @utility eyebrow {
   display: inline-flex;
   align-items: center;
-  gap: 0.55rem;
+  gap: 0.6rem;
   font-family: var(--font-mono);
   font-size: 0.7rem;
   font-weight: 500;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--muted);
-  &::before {
-    content: "";
-    width: 6px;
-    height: 6px;
-    border-radius: 9999px;
-    background: var(--accent);
-    box-shadow: 0 0 10px 2px color-mix(in srgb, var(--accent) 70%, transparent);
-  }
+  &::before { content: ""; width: 1.5rem; height: 1px; background: currentColor; opacity: 0.6; }
 }
 
-/* ---------- surfaces ---------- */
+/* ---------- paper ---------- */
 
-/* Glass card: a lifted surface with a hairline border and a highlight along the top edge. */
 @utility card {
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--text) 5%, transparent), transparent 40%),
-    var(--surface);
+  background-color: var(--surface);
+  background-image: var(--grain);
   border-radius: var(--radius);
   box-shadow: var(--shadow-soft);
-  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
 }
 
-/* A writing surface with faint lines. */
+/* A sheet with ruled lines, for writing on. */
 @utility ruled {
-  background-color: color-mix(in srgb, var(--surface) 80%, var(--bg));
-  background-image: repeating-linear-gradient(to bottom, transparent 0 calc(1.9rem - 1px), color-mix(in srgb, var(--text) 8%, transparent) calc(1.9rem - 1px) 1.9rem);
+  background-color: var(--surface);
+  background-image: repeating-linear-gradient(to bottom, transparent 0 calc(1.9rem - 1px), color-mix(in srgb, var(--accent) 20%, transparent) calc(1.9rem - 1px) 1.9rem);
   background-attachment: local;
   line-height: 1.9rem;
 }
 
-/* Bars and overlays: frosted night. */
+/* Bars and overlays: paper with the desk faintly showing through. */
 @utility glass {
-  background: color-mix(in srgb, var(--surface) 62%, transparent);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
-}
-
-/* A gradient border that glows, for the one card that matters on a screen. */
-@utility glow-ring {
-  position: relative;
-  &::before {
-    content: "";
-    position: absolute;
-    inset: -1px;
-    z-index: -1;
-    border-radius: inherit;
-    padding: 1px;
-    background: var(--grad);
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-  }
-  &::after {
-    content: "";
-    position: absolute;
-    inset: 10%;
-    z-index: -2;
-    border-radius: inherit;
-    background: var(--grad);
-    filter: blur(40px);
-    opacity: 0.35;
-  }
 }
 
 @utility bg-grad {
@@ -232,12 +166,10 @@ body {
 }
 
 @utility text-grad {
-  background: var(--grad);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--accent);
 }
 
+/* Wax. The only pink in the interface. */
 @utility bg-love {
   background-image: var(--grad-love);
 }
@@ -246,45 +178,47 @@ body {
   color: var(--like);
 }
 
-/* The love badge: a glowing gem of the love gradient (was a wax seal). */
+/* A pink wax seal: a slightly irregular dome with a pressed inner ring. */
 @utility wax {
   position: relative;
   display: grid;
   place-items: center;
   color: #fff;
   background-image: var(--grad-love);
-  border-radius: 9999px;
+  border-radius: 47% 53% 50% 50% / 52% 46% 54% 48%;
   box-shadow:
-    inset 0 -4px 10px rgb(0 0 0 / 0.25),
-    inset 0 3px 6px rgb(255 255 255 / 0.4),
-    0 10px 30px -4px color-mix(in srgb, var(--like) 70%, transparent);
+    inset 0 -3px 6px rgb(0 0 0 / 0.28),
+    inset 0 3px 4px rgb(255 255 255 / 0.35),
+    0 3px 10px color-mix(in srgb, var(--like) 35%, transparent);
   &::after {
     content: "";
     position: absolute;
-    inset: 14%;
+    inset: 16%;
     border-radius: 50%;
-    border: 1.5px solid rgb(255 255 255 / 0.35);
+    border: 1.5px solid rgb(255 255 255 / 0.32);
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.2);
   }
 }
 
-/* A photo frame with a thin glowing edge (was a postage stamp). */
+/* A postage stamp: paper with a perforated edge (dots in the desk colour). */
 @utility stamp {
   display: inline-block;
   background: var(--surface);
   padding: 4px;
-  border-radius: calc(var(--radius) * 0.6);
-  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
-  box-shadow: var(--shadow-lift);
+  border: 5px dotted var(--bg);
+  outline: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  outline-offset: -5px;
+  filter: drop-shadow(0 2px 3px rgb(40 30 15 / 0.18));
 }
 
-/* A round badge, drawn in the week's colour. */
+/* A round postmark, inked in the week's colour. */
 @utility postmark {
   display: grid;
   place-items: center;
   border-radius: 50%;
-  border: 1.5px solid currentColor;
-  outline: 1px dashed currentColor;
-  outline-offset: 4px;
+  border: 2px solid currentColor;
+  outline: 1px solid currentColor;
+  outline-offset: 3px;
   font-family: var(--font-mono);
   font-size: 0.6rem;
   letter-spacing: 0.14em;
@@ -293,66 +227,58 @@ body {
   line-height: 1.3;
 }
 
-/* Pill tags. */
+/* Label tags: typed, not pill-shaped. */
 @utility chip {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-  padding: 0.35rem 0.8rem;
-  font-family: var(--font-body);
-  font-size: 0.78rem;
+  border-radius: 3px;
+  background: var(--surface);
+  padding: 0.35rem 0.65rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
   font-weight: 500;
-  letter-spacing: 0;
+  letter-spacing: 0.06em;
   color: var(--muted);
-  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
 }
 
-/* Floating notes around illustrations. */
+/* Little notes pinned to illustrations, written by hand. */
 @utility sticker {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--surface) 75%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  padding: 0.4rem 0.95rem 0.45rem;
+  border-radius: 2px;
+  background: #fffaf0;
+  padding: 0.35rem 0.8rem 0.45rem;
   font-family: var(--font-hand);
-  font-size: 1.2rem;
+  font-size: 1.25rem;
   font-weight: 600;
   line-height: 1.1;
   white-space: nowrap;
   color: var(--text);
   box-shadow: var(--shadow-lift);
-  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
 }
 
 /* ---------- controls ---------- */
 
-/* The main action: a pill of warm light that glows and presses in. */
+/* An inked stamp of a button: flat ink, square-ish, pressed edge underneath. */
 @utility btn-primary {
-  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.55rem;
-  border-radius: 9999px;
-  background: var(--grad);
-  background-size: 160% 100%;
-  background-position: 0% 50%;
+  border-radius: calc(var(--radius) * 0.8);
+  background: var(--accent);
   color: var(--accent-text);
   font-weight: 600;
-  letter-spacing: 0.005em;
-  padding: 0.9rem 1.6rem;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.35),
-    inset 0 -2px 6px rgb(0 0 0 / 0.15),
-    0 10px 28px -8px color-mix(in srgb, var(--accent) 75%, transparent);
-  transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 200ms ease, background-position 400ms ease, opacity 150ms ease;
-  &:hover { background-position: 100% 50%; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), inset 0 -2px 6px rgb(0 0 0 / 0.15), 0 14px 36px -8px color-mix(in srgb, var(--accent) 85%, transparent); }
-  &:active { transform: scale(0.97); }
+  letter-spacing: 0.01em;
+  padding: 0.85rem 1.5rem;
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--accent) 65%, #000), 0 8px 18px -8px color-mix(in srgb, var(--accent) 60%, transparent);
+  transition: transform 140ms ease, box-shadow 140ms ease, opacity 140ms ease;
+  &:hover { transform: translateY(-1px); box-shadow: 0 3px 0 color-mix(in srgb, var(--accent) 65%, #000), 0 12px 22px -8px color-mix(in srgb, var(--accent) 60%, transparent); }
+  &:active { transform: translateY(2px); box-shadow: 0 0 0 color-mix(in srgb, var(--accent) 65%, #000); }
   &:disabled { opacity: 0.4; box-shadow: none; transform: none; cursor: not-allowed; }
 }
 
@@ -361,15 +287,14 @@ body {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--text) 4%, transparent);
+  border-radius: calc(var(--radius) * 0.8);
+  background: transparent;
   color: var(--text);
   font-weight: 600;
-  padding: 0.9rem 1.45rem;
-  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
-  transition: background-color 150ms ease, border-color 150ms ease, transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1);
-  &:hover { background: color-mix(in srgb, var(--text) 9%, transparent); border-color: color-mix(in srgb, var(--text) 30%, transparent); }
-  &:active { transform: scale(0.97); }
+  padding: 0.85rem 1.4rem;
+  border: 1px solid color-mix(in srgb, var(--text) 28%, transparent);
+  transition: background-color 150ms ease, border-color 150ms ease;
+  &:hover { background: color-mix(in srgb, var(--surface) 70%, transparent); border-color: var(--text); }
 }
 
 @utility btn-soft {
@@ -377,27 +302,26 @@ body {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: color-mix(in srgb, var(--accent) 70%, var(--text));
+  border-radius: calc(var(--radius) * 0.8);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--accent);
   font-weight: 600;
-  padding: 0.9rem 1.45rem;
-  transition: background-color 150ms ease, transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1);
-  &:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); }
-  &:active { transform: scale(0.97); }
+  padding: 0.85rem 1.4rem;
+  transition: background-color 150ms ease;
+  &:hover { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
 }
 
 @utility field {
   width: 100%;
   border-radius: calc(var(--radius) * 0.7);
-  background: color-mix(in srgb, var(--bg) 55%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--text) 13%, transparent);
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+  border-bottom-width: 2px;
   padding: 0.85rem 1rem;
-  color: var(--text);
-  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
-  &::placeholder { color: color-mix(in srgb, var(--muted) 70%, transparent); }
-  &:hover { border-color: color-mix(in srgb, var(--text) 24%, transparent); }
-  &:focus { outline: none; border-color: var(--accent); background: color-mix(in srgb, var(--bg) 35%, var(--surface)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+  &::placeholder { color: color-mix(in srgb, var(--muted) 75%, transparent); font-style: italic; }
+  &:hover { border-color: color-mix(in srgb, var(--text) 28%, transparent); }
+  &:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
 }
 
 :focus-visible {
@@ -416,8 +340,8 @@ body {
   100% { transform: scale(1); opacity: 1; }
 }
 @keyframes rise {
-  0% { transform: translateY(18px); opacity: 0; filter: blur(6px); }
-  100% { transform: translateY(0); opacity: 1; filter: blur(0); }
+  0% { transform: translateY(18px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
 }
 @keyframes radar {
   0% { transform: scale(0.6); opacity: 0.7; }
@@ -440,14 +364,6 @@ body {
 @keyframes dash {
   to { stroke-dashoffset: -24; }
 }
-@keyframes aurora {
-  0% { transform: translate3d(-4%, -2%, 0) rotate(0deg) scale(1); }
-  50% { transform: translate3d(4%, 3%, 0) rotate(8deg) scale(1.08); }
-  100% { transform: translate3d(-2%, 4%, 0) rotate(-6deg) scale(0.96); }
-}
-@keyframes shimmer {
-  to { background-position: -200% 0; }
-}
 
 .animate-float { animation: float 6s ease-in-out infinite; }
 .animate-radar { animation: radar 2.4s ease-out infinite; }
@@ -456,17 +372,11 @@ body {
 .animate-dash { animation: dash 1.2s linear infinite; }
 .heart-fall { animation: heart-fall var(--dur, 4s) linear var(--delay, 0s) forwards; }
 
-/* Loading placeholder that shimmers like light across glass. */
-.shimmer {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--text) 5%, transparent) 0%, color-mix(in srgb, var(--text) 12%, transparent) 50%, color-mix(in srgb, var(--text) 5%, transparent) 100%);
-  background-size: 200% 100%;
-  animation: shimmer 1.6s linear infinite;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .animate-float, .animate-radar, .animate-spin-slow, .animate-beat, .animate-dash, .heart-fall,
-  .animate-pop, .animate-rise, .aurora, .shimmer { animation: none !important; }
+  .animate-pop, .animate-rise { animation: none !important; }
 }
 
+/* Hide scrollbars on horizontal carousels, keep them scrollable. */
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }

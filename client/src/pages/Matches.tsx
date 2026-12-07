@@ -52,17 +52,12 @@ export default function Matches() {
       <main className="mx-auto max-w-3xl space-y-10 px-5 pt-8 sm:px-8">
         <div className="flex items-end justify-between gap-4">
           <div className="space-y-1">
-            <p className="eyebrow">Your people</p>
-            <SplitText words={["Matches"]} className="font-display text-5xl italic tracking-tight" />
+            <p className="eyebrow">Correspondence</p>
+            <SplitText words={["Letters"]} className="font-display text-5xl italic tracking-tight" />
           </div>
           {matches && matches.length > 0 && (
             <motion.span initial={{ scale: 0, rotate: -12 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 300, damping: 14, delay: 0.3 }} >
-              <span className="bg-love grid size-16 place-items-center rounded-full text-white shadow-[var(--shadow-love)]">
-                <span className="text-center leading-none">
-                  <span className="block text-2xl font-bold">{matches.length}</span>
-                  <span className="text-[9px] font-semibold uppercase tracking-wider">{matches.length === 1 ? "match" : "matches"}</span>
-                </span>
-              </span>
+              <Postmark top="Mutual" middle={String(matches.length).padStart(2, "0")} bottom={matches.length === 1 ? "seal" : "seals"} size={70} waves={false} />
             </motion.span>
           )}
         </div>
@@ -71,7 +66,7 @@ export default function Matches() {
         {!matches && !error && (
           <div className="space-y-3">
             {[0, 1, 2].map((i) => (
-              <div key={i} className="shimmer h-20 rounded-theme" />
+              <div key={i} className="h-20 animate-pulse rounded-[4px] bg-tint" />
             ))}
           </div>
         )}
@@ -102,8 +97,8 @@ export default function Matches() {
               />
             </div>
             <div className="space-y-2 pt-2">
-              <p className="font-display text-3xl">No matches <span className="display-em">yet</span></p>
-              <p className="mx-auto max-w-sm text-muted">When you and the person you wrote to both say yes, your chat starts here.</p>
+              <p className="font-display text-3xl">No letters <span className="italic">yet</span></p>
+              <p className="mx-auto max-w-sm text-muted">When you and the person you wrote to both say yes, your correspondence starts here.</p>
             </div>
             <Link to="/room" className="btn-primary">
               Take a seat tonight <ArrowRight className="size-4" />
@@ -114,13 +109,13 @@ export default function Matches() {
         {fresh.length > 0 && (
           <section className="space-y-4">
             <h2 className="eyebrow">
-              New matches · {fresh.length}
+              Freshly sealed · {fresh.length}
             </h2>
             <div className="no-scrollbar -mx-5 flex gap-4 overflow-x-auto px-5 pb-2 pt-2 sm:mx-0 sm:px-0">
               {fresh.map((m, i) => (
                 <motion.div
                   key={m.id}
-                  className="w-24 shrink-0"
+                  className="w-36 shrink-0"
                   initial={{ opacity: 0, y: 40, rotate: i % 2 ? 8 : -8, scale: 0.8 }}
                   animate={{ opacity: 1, y: 0, rotate: 0, scale: 1 }}
                   transition={{ type: "spring", stiffness: 200, damping: 16, delay: 0.1 + i * 0.08 }}
@@ -129,21 +124,19 @@ export default function Matches() {
                 >
                 <Link to={`/chat/${m.id}`} className="group block">
                   <div className="relative">
-                    <span className="bg-love block rounded-full p-[3px] shadow-[var(--shadow-love)]">
-                      <span className="block rounded-full bg-bg p-[3px]">
-                        {m.partner.photos[0] ? (
-                          <img src={m.partner.photos[0]} alt="" className="aspect-square w-full rounded-full object-cover" />
-                        ) : (
-                          <span className="bg-grad grid aspect-square w-full place-items-center rounded-full text-2xl font-bold text-white">{m.partner.firstName?.slice(0, 1)}</span>
-                        )}
-                      </span>
-                    </span>
-                    <span className="absolute -bottom-1 -right-1">
-                      <WaxSeal size={30} />
+                    <Stamp className="w-full">
+                      {m.partner.photos[0] ? (
+                        <img src={m.partner.photos[0]} alt="" className="aspect-[3/4] w-full object-cover" />
+                      ) : (
+                        <div className="aspect-[3/4] bg-tint" />
+                      )}
+                    </Stamp>
+                    <span className="absolute -bottom-3 -right-3">
+                      <WaxSeal size={38} />
                     </span>
                   </div>
-                  <p className="mt-2 truncate text-center text-sm font-semibold">{m.partner.firstName}</p>
-                  <p className="text-center text-[11px] font-medium text-accent">Say hi →</p>
+                  <p className="hand mt-3 truncate text-center text-2xl leading-none">{m.partner.firstName}</p>
+                  <p className="mt-1 text-center font-mono text-[10px] uppercase tracking-[0.16em] text-accent">Write first →</p>
                 </Link>
                 </motion.div>
               ))}
@@ -153,7 +146,7 @@ export default function Matches() {
 
         {talking.length > 0 && (
           <section className="space-y-4">
-            <h2 className="eyebrow">Chats</h2>
+            <h2 className="eyebrow">In correspondence</h2>
             <Stagger as="ul" className="space-y-2.5" gap={0.06}>
               {talking.map((m) => {
                 const name = m.partner.firstName ?? "Someone";
@@ -161,19 +154,23 @@ export default function Matches() {
                 return (
                   <StaggerItem as="li" key={m.id}>
                     <Link to={`/chat/${m.id}`} className="card group relative flex items-center gap-4 overflow-hidden px-4 py-3.5 transition hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)]">
+                      {/* the envelope's flap line */}
+                      <svg aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-6 w-full text-line" viewBox="0 0 100 10" preserveAspectRatio="none">
+                        <path d="M0 0 L50 10 L100 0" fill="none" stroke="currentColor" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+                      </svg>
                       <Avatar name={name} src={m.partner.photos[0]} size="size-14" />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline justify-between gap-3">
-                          <p className="truncate pr-1.5 text-base font-bold leading-tight">{name}</p>
+                          <p className="hand truncate pr-1.5 text-2xl leading-tight">{name}</p>
                           <span className="shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-muted">{shortTime(m.lastMessage!.createdAt)}</span>
                         </div>
-                        <p className={`mt-0.5 truncate text-sm ${theirs ? "font-medium text-ink" : "text-muted"}`}>
+                        <p className={`truncate font-display text-[15px] ${theirs ? "text-ink" : "italic text-muted"}`}>
                           {theirs ? "" : "You: "}
                           {m.lastMessage!.body}
                         </p>
                       </div>
                       {theirs && (
-                        <span className="bg-love shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white shadow-[var(--shadow-love)]" aria-label="Your turn to reply">
+                        <span className="shrink-0 font-mono text-[10px] uppercase tracking-[0.14em] text-like" aria-label="Your turn to reply">
                           Your turn
                         </span>
                       )}

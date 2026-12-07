@@ -17,14 +17,6 @@ function loadGoogleFont(family: string) {
   }
 }
 
-/** True when a hex colour is dark enough to need light text and dark form controls. */
-export function isDark(hex: string) {
-  const h = hex.replace("#", "");
-  const full = h.length === 3 ? h.split("").map((c) => c + c).join("") : h;
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) / 255);
-  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! < 0.5;
-}
-
 /** Writes a theme's tokens to CSS variables. Every component reads only these. */
 export function applyTheme(theme: Theme) {
   const t = theme.tokens;
@@ -38,7 +30,6 @@ export function applyTheme(theme: Theme) {
   root.setProperty("--like", t.like);
   root.setProperty("--pass", t.pass);
   root.setProperty("--radius", t.radius);
-  root.setProperty("color-scheme", isDark(t.bg) ? "dark" : "light");
   root.setProperty("--font-display", `"${t.fontDisplay}", Georgia, serif`);
   root.setProperty("--font-body", `"${t.fontBody}", system-ui, sans-serif`);
   root.setProperty("--art-hero", theme.art?.hero ? `url("${theme.art.hero}")` : "none");

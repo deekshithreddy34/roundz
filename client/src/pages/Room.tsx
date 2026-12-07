@@ -9,7 +9,7 @@ import { SafetyButton } from "../components/SafetyDialog";
 import { HeartRain, Ring, RoomOrbit } from "../components/Art";
 import { HeartBurst3D, RoomScene3D, preload3D } from "../components/three";
 import { Stagger, StaggerItem, ease } from "../components/motion";
-import { ArrowRight, Chat, Clock, Close, Heart, Lock, Mail, Users } from "../components/Icons";
+import { ArrowRight, Chat, Clock, Lock, Mail, Users } from "../components/Icons";
 import { Envelope, Postmark, Stamp, WaxSeal } from "../components/Stationery";
 import { send, useRoom, useServerNow, type RoomState, type RoundResult } from "../socket";
 
@@ -44,11 +44,11 @@ function StageSteps({ stage }: { stage: "INTRO" | "SWIPE" }) {
   const steps = ["Write", "Open", "Decide"];
   const at = stage === "INTRO" ? 0 : 2;
   return (
-    <ol className="flex items-center gap-1.5 text-[11px] font-semibold" aria-label={`Stage: ${steps[at]}`}>
+    <ol className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em]" aria-label={`Stage: ${steps[at]}`}>
       {steps.map((s, i) => (
-        <li key={s} className={`rounded-full px-2.5 py-1 transition ${i === at ? "bg-grad text-accent-ink shadow-[var(--shadow-accent)]" : i < at ? "bg-tint text-muted" : "border border-line text-muted/70"}`}>
-          {i < at ? "✓ " : ""}
-          {s}
+        <li key={s} className="flex items-center gap-2">
+          <span className={`border-b-2 pb-0.5 ${i === at ? "border-accent text-ink" : i < at ? "border-transparent text-muted line-through decoration-1" : "border-transparent text-muted/60"}`}>{s}</span>
+          {i < steps.length - 1 && <span className="text-muted/50">—</span>}
         </li>
       ))}
     </ol>
@@ -60,7 +60,7 @@ function SeatMeter({ count }: { count: number }) {
   return (
     <div className="flex gap-1" aria-label={`${count} of ${ROOM_SIZE} seats taken`}>
       {Array.from({ length: ROOM_SIZE }, (_, i) => (
-        <span key={i} className={`size-2.5 rounded-full transition ${i < count ? "bg-grad shadow-[0_0_8px_color-mix(in_srgb,var(--accent)_70%,transparent)]" : "border border-line"}`} />
+        <span key={i} className={`h-2 w-3 rounded-[1px] ${i < count ? "bg-accent" : "border border-line"}`} />
       ))}
     </div>
   );
@@ -180,7 +180,7 @@ function IntroStage({ round, now }: { round: Round; now: number }) {
                 maxLength={INTRO_MAX}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
-                className="ruled w-full resize-none rounded-xl bg-transparent px-2 font-display text-xl outline-none placeholder:italic placeholder:text-muted/60"
+                className="ruled w-full resize-none rounded-[3px] bg-transparent px-2 font-display text-xl outline-none placeholder:italic placeholder:text-muted/60"
                 placeholder="A line or a paragraph. Be yourself."
               />
               <span className="pointer-events-none absolute -bottom-5 right-2 font-mono text-[10px] tabular-nums text-muted">
@@ -242,7 +242,7 @@ function OpenedLetter({ name, text }: { name: string; text: string | null }) {
               open={stage === "opening"}
               className="mx-auto w-full max-w-sm"
               letter={
-                <div className="card h-full rounded-xl px-5 py-4">
+                <div className="card h-full rounded-[3px] px-5 py-4">
                   <p className="font-display text-xl italic">Dear you,</p>
                   <p className="mt-1 line-clamp-2 text-sm text-muted">{text}</p>
                 </div>
@@ -322,27 +322,21 @@ function SwipeStage({ round, now }: { round: Round; now: number }) {
     </motion.p>
   ) : (
     <div className="space-y-4">
-      <div className="flex items-center justify-center gap-6">
-        <motion.button
-          whileHover={{ scale: 1.06 }}
-          whileTap={{ scale: 0.88 }}
-          onClick={() => choose("PASS")}
-          aria-label="Pass"
-          className="glass grid size-16 place-items-center rounded-full text-muted shadow-[var(--shadow-lift)] transition-colors hover:text-ink"
-        >
-          <Close className="size-7" />
+      <div className="flex items-center justify-center gap-8">
+        <motion.button whileHover={{ y: -2 }} whileTap={{ scale: 0.92 }} onClick={() => choose("PASS")} aria-label="Pass" className="btn-ghost px-5 py-3 text-sm">
+          ← Not for me
         </motion.button>
         <motion.button
-          whileHover={{ scale: 1.08 }}
-          whileTap={{ scale: 0.86 }}
-          animate={{ scale: [1, 1.06, 1] }}
-          transition={{ scale: { duration: 1.6, repeat: Infinity, ease: "easeInOut" } }}
+          whileHover={{ scale: 1.08, rotate: -6 }}
+          whileTap={{ scale: 0.85 }}
+          animate={{ rotate: [0, -3, 3, 0] }}
+          transition={{ rotate: { duration: 2.4, repeat: Infinity, repeatDelay: 1.2 } }}
           onClick={() => choose("LIKE")}
           aria-label="Like"
-          className="bg-love relative grid size-20 place-items-center rounded-full text-white shadow-[var(--shadow-love)] ring-4 ring-[color-mix(in_srgb,var(--like)_25%,transparent)]"
+          className="flex flex-col items-center gap-1"
         >
-          <span className="animate-radar absolute inset-0 rounded-full bg-like/30" aria-hidden />
-          <Heart filled className="relative size-9 drop-shadow" />
+          <WaxSeal size={78} />
+          <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-like">Yes →</span>
         </motion.button>
       </div>
       <p className="text-center text-xs text-muted">Drag the photo, tap, or use ← →. {name} only finds out if you both say yes.</p>
@@ -358,7 +352,7 @@ function SwipeStage({ round, now }: { round: Round; now: number }) {
 
       <div className="relative">
         {/* What's left once the card has flown: a sealed, private choice. */}
-        <div className="absolute inset-0 grid place-items-center rounded-theme border border-dashed border-line">
+        <div className="absolute inset-0 grid place-items-center rounded-[4px] border border-dashed border-ink/25">
           <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={voted || flying ? { scale: 1, opacity: 1 } : {}} className="w-full space-y-4 p-8 text-center">
             <Envelope className="mx-auto w-full max-w-[220px]" />
             <p className="font-display text-3xl italic">Sealed.</p>
@@ -386,8 +380,8 @@ function SwipeStage({ round, now }: { round: Round; now: number }) {
             <motion.span style={{ opacity: likeOpacity }} className="pointer-events-none absolute left-7 top-9 -rotate-12">
               <WaxSeal size={96} />
             </motion.span>
-            <motion.span style={{ opacity: passOpacity }} className="pointer-events-none absolute right-7 top-10 grid size-24 rotate-[10deg] place-items-center rounded-full border border-white/30 bg-black/40 text-white backdrop-blur-md">
-              <Close className="size-10" />
+            <motion.span style={{ opacity: passOpacity }} className="pointer-events-none absolute right-6 top-10 rotate-[10deg] rounded-[3px] border-[3px] border-double border-ink bg-surface/85 px-3 py-1.5 font-mono text-sm font-medium uppercase tracking-[0.14em] text-ink">
+              Return to sender
             </motion.span>
           </motion.div>
         )}
@@ -451,7 +445,7 @@ function MatchMoment({ result, myPhoto, theirPhoto, onClose }: { result: RoundRe
       <HeartBurst3D className="pointer-events-none fixed inset-0" fallback={<HeartRain />} />
       <div className="relative w-full max-w-sm text-center">
         <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.1 }} className="eyebrow justify-center">
-          It's a match
+          Signed, sealed
         </motion.p>
         <div className="relative mx-auto mb-6 mt-6 h-56 w-72">
           {[myPhoto, theirPhoto].map((src, i) => (
@@ -462,9 +456,7 @@ function MatchMoment({ result, myPhoto, theirPhoto, onClose }: { result: RoundRe
               transition={{ type: "spring", stiffness: 130, damping: 14, delay: 0.25 + i * 0.08 }}
               className={`absolute top-0 ${i === 0 ? "left-3" : "right-3"}`}
             >
-              <span className="bg-grad block w-36 rounded-[22px] p-[3px] shadow-[var(--shadow-love)]">
-                {src ? <img src={src} alt="" className="aspect-[4/5] w-full rounded-[19px] object-cover" /> : <span className="block aspect-[4/5] rounded-[19px] bg-tint" />}
-              </span>
+              <Stamp className="w-36">{src ? <img src={src} alt="" className="aspect-[4/5] w-full object-cover" /> : <span className="block aspect-[4/5] bg-tint" />}</Stamp>
             </motion.div>
           ))}
           <motion.div className="absolute -bottom-2 left-1/2 -translate-x-1/2" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.75 }}>
@@ -476,7 +468,7 @@ function MatchMoment({ result, myPhoto, theirPhoto, onClose }: { result: RoundRe
             <motion.span
               key={w}
               aria-hidden
-              className={`inline-block ${i === 1 ? "text-grad pr-2" : ""}`}
+              className={`inline-block ${i === 1 ? "text-like" : ""}`}
               initial={{ y: 30, opacity: 0, filter: "blur(6px)" }}
               animate={{ y: 0, opacity: 1, filter: "blur(0px)" }}
               transition={{ duration: 0.6, ease, delay: 1.15 + i * 0.15 }}
@@ -690,7 +682,7 @@ export default function Room() {
     <div className="page-glow min-h-screen">
       <NavBar>
         {inRoom && (
-          <button onClick={() => send("room:leave")} className="rounded-xl px-3 py-2 font-mono text-[11px] uppercase tracking-[0.16em] text-muted hover:bg-tint hover:text-ink">
+          <button onClick={() => send("room:leave")} className="rounded-[4px] px-3 py-2 font-mono text-[11px] uppercase tracking-[0.16em] text-muted hover:bg-tint hover:text-ink">
             Leave
           </button>
         )}
@@ -721,7 +713,7 @@ export default function Room() {
       )}
 
       {!connected && s && (
-        <p role="status" className="mx-auto mt-4 w-fit rounded-xl bg-pastel-2 px-4 py-1.5 text-center text-xs font-semibold">
+        <p role="status" className="mx-auto mt-4 w-fit rounded-[3px] bg-pastel-2 px-4 py-1.5 text-center text-xs font-semibold">
           Reconnecting… your place in the room is kept.
         </p>
       )}

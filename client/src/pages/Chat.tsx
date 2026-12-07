@@ -83,14 +83,14 @@ export default function Chat() {
     <div className="page-glow flex h-dvh flex-col">
       <header className="glass z-10 border-x-0 border-t-0 border-b border-line">
         <div className="mx-auto flex max-w-2xl items-center gap-3 px-3 py-2.5">
-          <Link to="/matches" className="grid size-10 place-items-center rounded-full hover:bg-tint" aria-label="Back to letters">
+          <Link to="/matches" className="grid size-10 place-items-center rounded-[4px] hover:bg-tint" aria-label="Back to letters">
             <ArrowLeft />
           </Link>
           {partner && <Avatar name={name} src={partner.photos[0]} size="size-11" />}
           <div className="leading-tight">
-            <p className="text-lg font-bold leading-none">{name}</p>
+            <p className="hand text-3xl leading-none">{name}</p>
             <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
-              <span className="size-2 rounded-full bg-[var(--glow-2)] shadow-[0_0_8px_var(--glow-2)]" /> Matched in a round
+              <span className="size-2 rounded-full bg-like" /> Sealed in a round
             </p>
           </div>
           {partner && (
@@ -114,7 +114,7 @@ export default function Chat() {
                     transition={{ type: "spring", stiffness: 160, damping: 13, delay: 0.1 }}
                     className={`absolute top-0 w-32 ${i === 0 ? "left-2" : "right-2"}`}
                   >
-                    <span className="bg-grad block rounded-[20px] p-[3px] shadow-[var(--shadow-love)]">{src ? <img src={src} alt="" className="aspect-[4/5] w-full rounded-[17px] object-cover" /> : <span className="block aspect-[4/5] rounded-[17px] bg-tint" />}</span>
+                    <Stamp>{src ? <img src={src} alt="" className="aspect-[4/5] w-full object-cover" /> : <span className="block aspect-[4/5] bg-tint" />}</Stamp>
                   </motion.div>
                 ))}
                 <span className="absolute -bottom-2 left-1/2 -ml-7">
@@ -174,8 +174,8 @@ export default function Chat() {
                     <p
                       className={`whitespace-pre-wrap break-words px-4 py-2.5 leading-relaxed ${
                         mine
-                          ? `bg-grad rounded-[22px] text-accent-ink shadow-[var(--shadow-accent)] ${lastInGroup ? "rounded-br-md" : ""}`
-                          : `glass rounded-[22px] ${lastInGroup ? "rounded-bl-md" : ""}`
+                          ? `rounded-[4px] bg-accent text-accent-ink shadow-[0_2px_0_rgb(0_0_0/0.15)] ${lastInGroup ? "-rotate-[0.4deg]" : ""}`
+                          : `card rounded-[4px] font-display text-[1.07rem] ${lastInGroup ? "rotate-[0.4deg]" : ""}`
                       }`}
                     >
                       {m.body}
@@ -208,7 +208,7 @@ export default function Chat() {
             maxLength={2000}
             autoComplete="off"
             placeholder={`Write to ${name}…`}
-            className="field min-w-0 flex-1 rounded-full px-5"
+            className="field min-w-0 flex-1 bg-transparent px-1 font-display text-lg"
           />
           <motion.button
             disabled={!text.trim()}

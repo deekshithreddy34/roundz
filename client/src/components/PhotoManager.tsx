@@ -138,7 +138,7 @@ export function PhotoManager({ photos, onChange }: { photos: Photo[]; onChange: 
                   <motion.span
                     animate={next ? { scale: [1, 1.12, 1] } : { scale: 1 }}
                     transition={next ? { duration: 1.8, repeat: Infinity, ease: "easeInOut" } : undefined}
-                    className={`grid place-items-center rounded-xl ${next ? "bg-grad text-white shadow-[var(--shadow-accent)]" : "bg-line"} ${main ? "size-12" : "size-9"}`}
+                    className={`grid place-items-center rounded-[4px] ${next ? "bg-grad text-white shadow-[var(--shadow-accent)]" : "bg-line"} ${main ? "size-12" : "size-9"}`}
                   >
                     {main ? <Camera className="size-5" /> : <Plus className="size-4" />}
                   </motion.span>
