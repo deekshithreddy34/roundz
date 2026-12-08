@@ -9,7 +9,7 @@ import { COOKIE, isReadyMember, readCookie, verifyToken } from "../auth.js";
 import { k } from "./keys.js";
 import { INTRO_MAX_CHARS, RECONNECT_GRACE_MS } from "./config.js";
 import { currentSession, isLive } from "./sessions.js";
-import { ageBandLabel, ageOn, fitsAgeBand } from "../identity.js";
+import { ageBandLabel, ageOn, fitsAgeBand, normalizeUsername, usernameProblem } from "../identity.js";
 import { isBlockedBetween } from "../safety.js";
 import { allowedOrigins } from "../origins.js";
 import {
@@ -42,10 +42,11 @@ export function attachSockets(httpServer: HttpServer) {
     for (const [uid, state] of states) io.to(userRoom(uid)).emit("state", state);
   }
 
-  async function run(fn: (n: Notify) => Promise<void>) {
+  async function run<R>(fn: (n: Notify) => Promise<R>): Promise<R> {
     const n = newNotify();
-    await fn(n);
+    const out = await fn(n);
     await flush(n);
+    return out;
   }
 
   live.block = async (a, b) => {
@@ -120,7 +121,7 @@ export function attachSockets(httpServer: HttpServer) {
   }, 5_000);
 
   /** Wraps a handler: runs it, answers the client's ack, and never crashes the socket. */
-  function handle<T>(socket: Socket, schema: z.ZodType<T>, fn: (data: T, user: Profile, n: Notify) => Promise<void>) {
+  function handle<T>(socket: Socket, schema: z.ZodType<T>, fn: (data: T, user: Profile, n: Notify) => Promise<void | Record<string, unknown>>) {
     return async (raw: unknown, ack?: Ack) => {
       const parsed = schema.safeParse(raw ?? {});
       if (!parsed.success) {
@@ -128,8 +129,8 @@ export function attachSockets(httpServer: HttpServer) {
         return;
       }
       try {
-        await run((n) => fn(parsed.data, socket.data.user, n));
-        ack?.({ ok: true });
+        const extra = await run((n) => fn(parsed.data, socket.data.user, n));
+        ack?.({ ok: true, ...(extra ?? {}) });
       } catch (err) {
         console.error(err);
         ack?.({ ok: false, error: err instanceof Error ? err.message : "Something went wrong" });
@@ -144,14 +145,26 @@ export function attachSockets(httpServer: HttpServer) {
 
     socket.on(
       "room:join",
-      handle(socket, z.object({}), async (_d, u, n) => {
+      // `near`: "someone in mind", a member's @username. Answers { waiting: true } until a chair at their table is free.
+      handle(socket, z.object({ near: z.string().max(40).optional() }), async (d, u, n) => {
         const session = await currentSession();
         if (!session || !isLive(session)) throw new Error("The session isn't open right now");
+        let nearId: string | undefined;
+        if (d.near?.trim()) {
+          const name = normalizeUsername(d.near);
+          const problem = usernameProblem(name);
+          if (problem) throw new Error(problem);
+          const target = await prisma.user.findUnique({ where: { username: name }, select: { id: true, status: true } });
+          if (!target || target.status !== "APPROVED") throw new Error("No member has that username");
+          if (target.id === u.id) throw new Error("That's you");
+          nearId = target.id;
+        }
         const { birthDate } = await prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { birthDate: true } });
         if (!birthDate || !fitsAgeBand(ageOn(birthDate), session)) {
           throw new Error(`This session is for ${ageBandLabel(session)!.toLowerCase()}`);
         }
-        await joinRoom(session, u, n);
+        const seated = await joinRoom(session, u, n, nearId);
+        if (!seated) return { waiting: true };
       }),
     );
 

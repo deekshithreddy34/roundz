@@ -533,6 +533,30 @@ export default function Room() {
   const { state, offset, result, clearResult, connected, connError } = useRoom();
   const now = useServerNow(offset);
   const [joinError, setJoinError] = useState<string | null>(null);
+  // "Someone in mind": the @username typed in, and whether we're waiting for a chair at their table.
+  const [near, setNear] = useState("");
+  const [seeking, setSeeking] = useState<string | null>(null);
+  const phase = state?.phase;
+  useEffect(() => {
+    if (phase && phase !== "OUTSIDE") setSeeking(null);
+  }, [phase]);
+  // While waiting, ask again every few seconds. Stops once seated, or if the session moves on.
+  useEffect(() => {
+    if (!seeking || phase !== "OUTSIDE") return;
+    let live = true;
+    const t = setInterval(async () => {
+      const res = await send("room:join", { near: seeking });
+      if (!live) return;
+      if (!res.ok) {
+        setJoinError(res.error ?? "Couldn't join");
+        setSeeking(null);
+      } else if (!res.waiting) setSeeking(null);
+    }, 4000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [seeking, phase]);
   // Remember the partner's main photo by round, so the match screen can show it after the round ends.
   const partnerPhotos = useRef(new Map<string, string>());
   if (state?.round?.partner.photos[0]) partnerPhotos.current.set(state.round.id, state.round.partner.photos[0]);
@@ -559,10 +583,14 @@ export default function Room() {
     );
   }
 
-  async function join() {
+  /** Take a seat: anywhere, or at the table of the person typed under "someone in mind". */
+  async function join(anywhere = false) {
     setJoinError(null);
-    const res = await send("room:join");
+    const who = anywhere ? "" : near.trim().replace(/^@+/, "");
+    if (anywhere) setSeeking(null);
+    const res = await send("room:join", who ? { near: who } : {});
     if (!res.ok) setJoinError(res.error ?? "Couldn't join");
+    else if (res.waiting) setSeeking(who);
   }
 
   const s = state;
@@ -603,6 +631,25 @@ export default function Room() {
         <p className="text-muted">Keep this page open. You'll be able to join the moment it starts.</p>
       </Panel>
     );
+  } else if (s.phase === "OUTSIDE" && seeking) {
+    body = (
+      <Panel>
+        <div className="mx-auto size-12 animate-spin rounded-full border-2 border-accent border-t-transparent" aria-hidden />
+        <div role="status" className="space-y-2">
+          <p className="eyebrow justify-center">Someone in mind</p>
+          <h1 className="font-display text-4xl">Saving you a <span className="italic">chair</span></h1>
+          <p className="mx-auto max-w-sm text-muted">
+            You'll sit at <span className="font-mono text-ink">@{seeking}</span>'s table as soon as a chair is free there. If they're not here yet, we'll wait for them. They won't know you asked.
+          </p>
+        </div>
+        <button onClick={() => join(true)} className="btn-primary w-full">
+          Take any seat instead
+        </button>
+        <button onClick={() => setSeeking(null)} className="btn-ghost w-full">
+          Stop waiting
+        </button>
+      </Panel>
+    );
   } else if (s.phase === "OUTSIDE") {
     body = (
       <Panel wide>
@@ -621,8 +668,30 @@ export default function Room() {
           <h1 className="font-display text-5xl">Take a <span className="italic">seat</span></h1>
           <p className="mx-auto max-w-sm text-muted">You'll sit at a table of up to ten people. Your first letter starts as soon as there's someone for you to write to.</p>
         </div>
-        <button onClick={join} className="btn-primary w-full py-4 text-lg">
-          <Mail className="size-5" /> Take your seat
+        <details className="group rounded-[4px] border border-dashed border-ink/20 px-4 py-3 text-left open:pb-4" open={near !== ""}>
+          <summary className="cursor-pointer list-none text-sm font-semibold marker:hidden">
+            Have someone in mind? <span className="font-normal text-muted">Optional</span>
+          </summary>
+          <label htmlFor="near" className="mt-3 block text-sm text-muted">
+            Type their username and we'll seat you at their table when a chair is free. It looks like any other seat; they're never told.
+          </label>
+          <div className="relative mt-2">
+            <span aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted">@</span>
+            <input
+              id="near"
+              value={near}
+              onChange={(e) => setNear(e.target.value.replace(/\s/g, "").replace(/^@+/, ""))}
+              maxLength={31}
+              className="field pl-8"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="their.username"
+            />
+          </div>
+        </details>
+        <button onClick={() => join()} className="btn-primary w-full py-4 text-lg">
+          <Mail className="size-5" /> {near.trim() ? "Sit at their table" : "Take your seat"}
         </button>
         {joinError && (
           <p role="alert" className="text-sm text-like">

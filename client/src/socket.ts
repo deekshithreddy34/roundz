@@ -34,7 +34,8 @@ export function disconnectSocket() {
   socket = null;
 }
 
-export type Ack = { ok: boolean; error?: string };
+/** `waiting`: "someone in mind" asked for a chair at a table that has none free yet. */
+export type Ack = { ok: boolean; error?: string; waiting?: boolean };
 
 export function send(event: string, payload: unknown = {}): Promise<Ack> {
   return new Promise((resolve) => {

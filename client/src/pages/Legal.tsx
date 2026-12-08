@@ -45,6 +45,7 @@ export function Privacy() {
       <ul>
         <li>To review join requests and keep the community real.</li>
         <li>To pair you in rounds, preferring people from the same place or nearby.</li>
+        <li>If you type a member's username when taking a seat ("someone in mind"), to seat you at their table when a chair is free. Members can do the same with your username. Nobody is told who asked, and blocks always keep two people apart.</li>
         <li>To run matches and chats.</li>
         <li>To act on reports. When someone is reported, an admin can read the round letters and recent messages between the two people involved.</li>
       </ul>
