@@ -139,3 +139,20 @@ describe("usernames and ages", () => {
     expect(birthDateProblem(new Date("1999-01-01"), today)).toBeNull();
   });
 });
+
+describe("session age ranges", () => {
+  it("labels, fits and checks ranges", async () => {
+    const { ageBandLabel, fitsAgeBand, ageBandProblem } = await import("../src/identity.js");
+    expect(ageBandLabel({ minAge: null, maxAge: null })).toBeNull();
+    expect(ageBandLabel({ minAge: 18, maxAge: 25 })).toBe("Ages 18–25");
+    expect(ageBandLabel({ minAge: 30, maxAge: null })).toBe("Ages 30+");
+    expect(ageBandLabel({ minAge: null, maxAge: 25 })).toBe("Ages 18–25");
+    expect(fitsAgeBand(25, { minAge: 18, maxAge: 25 })).toBe(true);
+    expect(fitsAgeBand(26, { minAge: 18, maxAge: 25 })).toBe(false);
+    expect(fitsAgeBand(70, { minAge: 30, maxAge: null })).toBe(true);
+    expect(fitsAgeBand(40, { minAge: null, maxAge: null })).toBe(true);
+    expect(ageBandProblem({ minAge: 25, maxAge: 18 })).toBe("The youngest age can't be above the oldest");
+    expect(ageBandProblem({ minAge: 17, maxAge: null })).toBe("Ages must be between 18 and 100");
+    expect(ageBandProblem({ minAge: 25, maxAge: 25 })).toBeNull();
+  });
+});

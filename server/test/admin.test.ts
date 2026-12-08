@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { prisma } from "../src/db.js";
 import { defaultTheme } from "../src/themes.js";
-import { as, http, makeAdmin, makeMan, makeMatch, makeTheme, makeUser } from "./helpers.js";
+import { as, http, liveSession, makeAdmin, makeMan, makeMatch, makeTheme, makeUser } from "./helpers.js";
 
 const { id: _id, ...themeInput } = defaultTheme;
 
@@ -262,6 +262,34 @@ describe("scheduling sessions", () => {
     const res = await http().patch(`/api/admin/sessions/${a.id}`).set(as(admin)).send({ endsAt: new Date(Date.now() + 3.5 * HOUR) });
     expect(res.body.error).toMatch(/overlaps/);
   });
+
+  it("sets an age range, and checks it", async () => {
+    const admin = await makeAdmin();
+    const theme = await makeTheme();
+    const start = new Date(Date.now() + 2 * HOUR);
+    const end = new Date(start.getTime() + HOUR);
+    const res = await schedule(admin, { themeId: theme.id, startsAt: start, endsAt: end, minAge: 18, maxAge: 25, repeatWeeks: 2 });
+    expect(res.status).toBe(201);
+    expect(res.body.map((s: { minAge: number; maxAge: number }) => [s.minAge, s.maxAge])).toEqual([[18, 25], [18, 25]]);
+
+    const later = new Date(start.getTime() + 3 * WEEK);
+    const later2 = new Date(later.getTime() + HOUR);
+    expect((await schedule(admin, { themeId: theme.id, startsAt: later, endsAt: later2, minAge: 30, maxAge: 25 })).body.error).toBe("The youngest age can't be above the oldest");
+    expect((await schedule(admin, { themeId: theme.id, startsAt: later, endsAt: later2, minAge: 16 })).body.error).toBe("Ages must be between 18 and 100");
+
+    // Editing: change the range, or open it to everyone.
+    const id = res.body[0].id;
+    expect((await http().patch(`/api/admin/sessions/${id}`).set(as(admin)).send({ minAge: 25, maxAge: null })).body).toMatchObject({ minAge: 25, maxAge: null });
+    expect((await http().patch(`/api/admin/sessions/${id}`).set(as(admin)).send({ minAge: null })).body).toMatchObject({ minAge: null, maxAge: null });
+  });
+
+  it("won't change the ages of a live session", async () => {
+    const admin = await makeAdmin();
+    const s = await liveSession(30, { minAge: 18, maxAge: 25 });
+    const res = await http().patch(`/api/admin/sessions/${s.id}`).set(as(admin)).send({ maxAge: 30 });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe("This session is live, so its ages can't change");
+  });
 });
 
 describe("public pages", () => {
@@ -272,6 +300,16 @@ describe("public pages", () => {
     const { body } = await http().get("/api/sessions/next");
     expect(body.session).toBeTruthy();
     expect(body.theme.name).toBe("Test theme");
+  });
+
+  it("lists upcoming sessions with their age ranges, soonest first", async () => {
+    const theme = await makeTheme();
+    const at = (h: number) => new Date(Date.now() + h * 3600_000);
+    await prisma.session.create({ data: { themeId: theme.id, startsAt: at(5), endsAt: at(6), minAge: 25, maxAge: 35 } });
+    await prisma.session.create({ data: { themeId: theme.id, startsAt: at(1), endsAt: at(2), minAge: 18, maxAge: 25 } });
+    const { body } = await http().get("/api/sessions/next");
+    expect(body.session).toMatchObject({ minAge: 18, maxAge: 25 });
+    expect(body.upcoming.map((s: { minAge: number }) => s.minAge)).toEqual([18, 25]);
   });
 
   it("previews a theme by id", async () => {
