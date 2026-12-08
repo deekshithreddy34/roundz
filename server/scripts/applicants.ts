@@ -35,8 +35,8 @@ for (const p of people) {
   const email = `applicant-${p.firstName.toLowerCase()}@sim.local`;
   const user = await prisma.user.upsert({
     where: { email },
-    create: { email, googleId: `sim:${email}`, firstName: p.firstName, gender: p.gender, interestedIn: p.interestedIn, adultConfirmedAt: new Date(), status: "PENDING" },
-    update: { status: "PENDING", reviewNote: null },
+    create: { email, googleId: `sim:${email}`, firstName: p.firstName, gender: p.gender, interestedIn: p.interestedIn, username: `applicant.${p.firstName.toLowerCase()}`, birthDate: new Date("2001-06-01"), adultConfirmedAt: new Date(), status: "PENDING" },
+    update: { status: "PENDING", reviewNote: null, username: `applicant.${p.firstName.toLowerCase()}`, birthDate: new Date("2001-06-01") },
   });
   const have = await prisma.photo.count({ where: { userId: user.id } });
   for (let i = have; i < REQUIRED_PHOTOS; i++) {

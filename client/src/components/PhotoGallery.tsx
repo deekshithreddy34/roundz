@@ -6,10 +6,12 @@ import { placeLead, type Place } from "../api";
  * with progress bars at the top and the name over a soft gradient.
  */
 export function PhotoGallery({
-  photos, name, bio, place, distance, children,
+  photos, name, age, bio, place, distance, children,
 }: {
   photos: string[];
   name: string;
+  /** Shown after the name, "Meera, 24". */
+  age?: number | null;
   bio?: string | null;
   place?: Place | null;
   distance?: string | null;
@@ -51,7 +53,10 @@ export function PhotoGallery({
       )}
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 via-black/20 to-transparent px-5 pb-5 pt-20 text-white">
-        <p className="font-display text-3xl">{name}</p>
+        <p className="font-display text-3xl">
+          {name}
+          {age != null && <span className="font-normal text-white/85">, {age}</span>}
+        </p>
         {children}
       </div>
     </div>

@@ -14,7 +14,7 @@ import { motion } from "motion/react";
 type MatchRow = {
   id: string;
   createdAt: string;
-  partner: { id: string; firstName: string | null; bio: string | null; photos: string[] };
+  partner: { id: string; firstName: string | null; username: string | null; age: number | null; bio: string | null; photos: string[] };
   lastMessage: { body: string; senderId: string; createdAt: string } | null;
 };
 
@@ -135,7 +135,10 @@ export default function Matches() {
                       <WaxSeal size={38} />
                     </span>
                   </div>
-                  <p className="hand mt-3 truncate text-center text-2xl leading-none">{m.partner.firstName}</p>
+                  <p className="hand mt-3 truncate text-center text-2xl leading-none">
+                    {m.partner.firstName}
+                    {m.partner.age != null && <span className="text-muted">, {m.partner.age}</span>}
+                  </p>
                   <p className="mt-1 text-center font-mono text-[10px] uppercase tracking-[0.16em] text-accent">Write first →</p>
                 </Link>
                 </motion.div>
@@ -161,7 +164,10 @@ export default function Matches() {
                       <Avatar name={name} src={m.partner.photos[0]} size="size-14" />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline justify-between gap-3">
-                          <p className="hand truncate pr-1.5 text-2xl leading-tight">{name}</p>
+                          <p className="hand truncate pr-1.5 text-2xl leading-tight">
+                            {name}
+                            {m.partner.age != null && <span className="text-muted">, {m.partner.age}</span>}
+                          </p>
                           <span className="shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-muted">{shortTime(m.lastMessage!.createdAt)}</span>
                         </div>
                         <p className={`truncate font-display text-[15px] ${theirs ? "text-ink" : "italic text-muted"}`}>

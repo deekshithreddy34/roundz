@@ -10,6 +10,7 @@
  * - The engine never talks to sockets. It records who needs a fresh state (Notify) and
  *   the caller sends it after the lock is released.
  */
+import { ageOn } from "../identity.js";
 import { blockedIds } from "../safety.js";
 import { closeness, distanceBand } from "../nearby.js";
 import { randomUUID } from "node:crypto";
@@ -446,6 +447,8 @@ export type RoomState = {
     partner: {
       id: string;
       firstName: string;
+      /** Whole years, or null for older profiles that haven't added a date of birth yet. */
+      age: number | null;
       bio: string | null;
       place: { kind: "COLLEGE" | "WORK" | "HANGOUT"; name: string } | null;
       /** A rough band like "Under 5 km away", or null if either hasn't shared a location. */
@@ -482,8 +485,8 @@ export async function computeState(session: Session | null, userId: string): Pro
     const round = await prisma.round.findUnique({
       where: { id: roundId },
       include: {
-        userA: { select: { firstName: true, bio: true, placeKind: true, placeName: true, lat: true, lng: true, placeKey: true, photos } },
-        userB: { select: { firstName: true, bio: true, placeKind: true, placeName: true, lat: true, lng: true, placeKey: true, photos } },
+        userA: { select: { firstName: true, birthDate: true, bio: true, placeKind: true, placeName: true, lat: true, lng: true, placeKey: true, photos } },
+        userB: { select: { firstName: true, birthDate: true, bio: true, placeKind: true, placeName: true, lat: true, lng: true, placeKey: true, photos } },
       },
     });
     if (round && round.stage !== "DONE") {
@@ -504,6 +507,7 @@ export async function computeState(session: Session | null, userId: string): Pro
           partner: {
             id: mine === "A" ? round.userBId : round.userAId,
             firstName: partner.firstName ?? "Someone",
+            age: partner.birthDate ? ageOn(partner.birthDate) : null,
             bio: partner.bio,
             place: partner.placeKind && partner.placeName ? { kind: partner.placeKind, name: partner.placeName } : null,
             distance: distanceBand(mine === "A" ? round.userA : round.userB, partner),

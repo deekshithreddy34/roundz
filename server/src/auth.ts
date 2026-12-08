@@ -60,8 +60,15 @@ export function readCookie(header: string | undefined, name: string): string | u
   return undefined;
 }
 
-export function isProfileComplete(u: { firstName: string | null; gender: unknown; interestedIn: unknown; adultConfirmedAt: Date | null }) {
-  return Boolean(u.firstName && u.gender && u.interestedIn && u.adultConfirmedAt);
+export function isProfileComplete(u: {
+  firstName: string | null;
+  username: string | null;
+  birthDate: Date | null;
+  gender: unknown;
+  interestedIn: unknown;
+  adultConfirmedAt: Date | null;
+}) {
+  return Boolean(u.firstName && u.username && u.birthDate && u.gender && u.interestedIn && u.adultConfirmedAt);
 }
 
 export function setSessionCookie(res: Response, userId: string) {

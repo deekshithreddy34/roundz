@@ -7,7 +7,7 @@ services:
     rootDir: server
     plan: free
     buildCommand: npm ci --include=dev && npx prisma generate && npm run build
-    startCommand: npx prisma db push --skip-generate && npx tsx prisma/seed.ts && npm start
+    startCommand: npx tsx prisma/prepare.ts && npx prisma db push --skip-generate && npx tsx prisma/seed.ts && npm start
     healthCheckPath: /api/health
     # Deploy a new commit on main only after GitHub's CI checks pass (.github/workflows/ci.yml).
     autoDeployTrigger: checksPass

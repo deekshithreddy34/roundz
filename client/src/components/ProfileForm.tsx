@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, type Gender, type InterestedIn } from "../api";
 import { useAuth } from "../auth";
 import { ArrowRight, Check } from "./Icons";
@@ -55,13 +55,50 @@ function Choice<T extends string>({
   );
 }
 
+/** The latest date of birth that is 18 today, as "YYYY-MM-DD" (local calendar). */
+function latestAdultBirthDate(today = new Date()) {
+  const d = new Date(today.getFullYear() - 18, today.getMonth(), today.getDate());
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+type NameCheck = { state: "idle" | "checking" } | { state: "ok" } | { state: "bad"; error: string };
+
+/** Asks the server whether a username is free, a moment after typing stops. */
+function useUsernameCheck(name: string, current: string | null) {
+  const [check, setCheck] = useState<NameCheck>({ state: "idle" });
+  useEffect(() => {
+    const clean = name.trim().replace(/^@+/, "").toLowerCase();
+    if (!clean || clean === current) {
+      setCheck({ state: "idle" });
+      return;
+    }
+    setCheck({ state: "checking" });
+    let live = true;
+    const t = setTimeout(async () => {
+      try {
+        const r = await api<{ available: boolean; error: string | null }>(`/me/username-check?name=${encodeURIComponent(clean)}`);
+        if (live) setCheck(r.available ? { state: "ok" } : { state: "bad", error: r.error ?? "That username is taken" });
+      } catch {
+        if (live) setCheck({ state: "idle" });
+      }
+    }, 400);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [name, current]);
+  return check;
+}
+
 export function ProfileForm() {
   const { me, refresh } = useAuth();
   const [firstName, setFirstName] = useState(me?.firstName ?? "");
   const [gender, setGender] = useState<Gender | null>(me?.gender ?? null);
   const [interestedIn, setInterestedIn] = useState<InterestedIn | null>(me?.interestedIn ?? null);
   const [bio, setBio] = useState(me?.bio ?? "");
-  const [adult, setAdult] = useState(false);
+  const [username, setUsername] = useState(me?.username ?? "");
+  const [birthDate, setBirthDate] = useState(me?.birthDate ?? "");
+  const nameCheck = useUsernameCheck(username, me?.username ?? null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -70,7 +107,7 @@ export function ProfileForm() {
     setError(null);
     setSaving(true);
     try {
-      await api("/me/profile", { method: "PUT", body: { firstName, gender, interestedIn, bio, confirmAdult: adult } });
+      await api("/me/profile", { method: "PUT", body: { firstName, username, birthDate, gender, interestedIn, bio } });
       await refresh();
     } catch (err) {
       setError((err as Error).message);
@@ -95,6 +132,51 @@ export function ProfileForm() {
           placeholder="What should people call you?"
         />
       </div>
+      <div>
+        <label htmlFor="username" className="mb-2.5 block text-sm font-bold">
+          Username
+        </label>
+        <div className="relative">
+          <span aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted">@</span>
+          <input
+            id="username"
+            value={username}
+            onChange={(e) => setUsername(e.target.value.replace(/\s/g, "").replace(/^@+/, ""))}
+            maxLength={31}
+            className="field pl-8"
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder="yourname"
+            aria-describedby="username-help"
+            aria-invalid={nameCheck.state === "bad" || undefined}
+          />
+        </div>
+        <p id="username-help" aria-live="polite" className={`mt-1.5 text-xs ${nameCheck.state === "bad" ? "text-accent" : "text-muted"}`}>
+          {nameCheck.state === "checking" && "Checking…"}
+          {nameCheck.state === "ok" && "Available"}
+          {nameCheck.state === "bad" && nameCheck.error}
+          {nameCheck.state === "idle" && "Letters, numbers, full stops and underscores. Only you will have it."}
+        </p>
+      </div>
+      <div>
+        <label htmlFor="birthDate" className="mb-2.5 block text-sm font-bold">
+          Date of birth
+        </label>
+        <input
+          id="birthDate"
+          type="date"
+          value={birthDate}
+          onChange={(e) => setBirthDate(e.target.value)}
+          max={latestAdultBirthDate()}
+          min="1920-01-01"
+          className="field"
+          autoComplete="bday"
+          aria-describedby="birthDate-help"
+        />
+        <p id="birthDate-help" className="mt-1.5 text-xs text-muted">You must be 18 or older. Others see your age, not your birthday.</p>
+      </div>
       <Choice name="gender" legend="I am a" options={genders} value={gender} onChange={setGender} />
       <Choice name="interestedIn" legend="I'd like to meet" options={interests} value={interestedIn} onChange={setInterestedIn} />
       <div>
@@ -103,14 +185,6 @@ export function ProfileForm() {
         </label>
         <textarea id="bio" value={bio} onChange={(e) => setBio(e.target.value)} maxLength={300} rows={3} className="field resize-none" placeholder="What you love doing, what you're into lately…" />
       </div>
-      <label className="flex cursor-pointer items-center justify-between gap-4 rounded-[4px] border-[1.5px] border-line px-4 py-3.5 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent">
-        <span>
-          <span className="block font-bold">I'm 18 or older</span>
-          <span className="text-muted">Required to join</span>
-        </span>
-        <input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} className="peer sr-only" />
-        <span aria-hidden className="relative h-7 w-12 shrink-0 rounded-full bg-line transition peer-checked:bg-accent after:absolute after:left-1 after:top-1 after:size-5 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-5" />
-      </label>
       {error && (
         <p role="alert" className="rounded-soft bg-tint px-4 py-3 text-sm text-accent">
           {error}

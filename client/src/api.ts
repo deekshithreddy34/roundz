@@ -59,6 +59,11 @@ export type Me = {
   email: string;
   avatarUrl: string | null;
   firstName: string | null;
+  /** Unique @handle, lower-case, without the "@". */
+  username: string | null;
+  /** "YYYY-MM-DD". */
+  birthDate: string | null;
+  age: number | null;
   bio: string | null;
   place: Place | null;
   /** When a location was last saved, or null. */

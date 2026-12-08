@@ -2,7 +2,18 @@ import { describe, expect, it } from "vitest";
 import { prisma } from "../src/db.js";
 import { as, http, makeAdmin, makeUser } from "./helpers.js";
 
-const profile = { firstName: "Meera", gender: "WOMAN", interestedIn: "MEN", confirmAdult: true };
+let seq = 0;
+/** A valid profile with a fresh username each time, so tests don't clash. */
+const profileFor = () => ({ firstName: "Meera", username: `meera_${Date.now() % 100000}_${++seq}`, birthDate: "2000-05-20", gender: "WOMAN", interestedIn: "MEN" });
+const profile = profileFor();
+
+/** A date of birth exactly `years` years before today, plus or minus some days. */
+function yearsAgo(years: number, days = 0) {
+  const d = new Date();
+  d.setUTCFullYear(d.getUTCFullYear() - years);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
 
 describe("/me", () => {
   it("returns my profile, photos and status, without coordinates", async () => {
@@ -31,20 +42,63 @@ describe("/me", () => {
 });
 
 describe("finishing a profile", () => {
-  it("saves name, gender, who they want to meet, bio, and the 18+ confirmation", async () => {
+  it("saves name, @username, date of birth, gender, who they want to meet and bio", async () => {
     const u = await makeUser({ complete: false, status: "PENDING", photos: 0 });
-    const res = await http().put("/api/me/profile").set(as(u)).send({ ...profile, bio: "  Loves maps  " });
+    const p = profileFor();
+    const res = await http().put("/api/me/profile").set(as(u)).send({ ...p, username: `  @${p.username.toUpperCase()} `, bio: "  Loves maps  " });
     expect(res.status).toBe(200);
     const saved = await prisma.user.findUnique({ where: { id: u.id } });
-    expect(saved).toMatchObject({ firstName: "Meera", gender: "WOMAN", interestedIn: "MEN", bio: "Loves maps" });
+    expect(saved).toMatchObject({ firstName: "Meera", username: p.username, gender: "WOMAN", interestedIn: "MEN", bio: "Loves maps" });
+    expect(saved?.birthDate?.toISOString().slice(0, 10)).toBe("2000-05-20");
     expect(saved?.adultConfirmedAt).toBeTruthy();
+    const me = (await http().get("/api/me").set(as(u))).body;
+    expect(me).toMatchObject({ username: p.username, birthDate: "2000-05-20", profileComplete: true });
+    expect(me.age).toBeGreaterThanOrEqual(26);
+  });
+
+  it("asks older profiles without a username or date of birth to finish them", async () => {
+    const u = await makeUser();
+    await prisma.user.update({ where: { id: u.id }, data: { username: null, birthDate: null } });
+    expect((await http().get("/api/me").set(as(u))).body.profileComplete).toBe(false);
+  });
+
+  it("refuses a username someone else has, whatever the capitals", async () => {
+    const taken = await makeUser({ username: "uppi__" });
+    const u = await makeUser({ complete: false });
+    const res = await http().put("/api/me/profile").set(as(u)).send({ ...profileFor(), username: "@Uppi__" });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe("That username is taken");
+    // Keeping your own is fine.
+    expect((await http().put("/api/me/profile").set(as(taken)).send({ ...profileFor(), username: "uppi__" })).status).toBe(200);
+  });
+
+  it("checks a username while it's typed", async () => {
+    await makeUser({ username: "already.here" });
+    const u = await makeUser({ complete: false });
+    const check = async (name: string) => (await http().get("/api/me/username-check").query({ name }).set(as(u))).body;
+    expect(await check("@Already.Here")).toEqual({ username: "already.here", available: false, error: "That username is taken" });
+    expect(await check("free_name_" + seq)).toMatchObject({ available: true, error: null });
+    expect(await check("a")).toMatchObject({ available: false, error: "Usernames need at least 3 characters" });
+  });
+
+  it("allows 18 today but not 18 tomorrow", async () => {
+    const u = await makeUser({ complete: false });
+    const young = await http().put("/api/me/profile").set(as(u)).send({ ...profileFor(), birthDate: yearsAgo(18, 1) });
+    expect(young.status).toBe(400);
+    expect(young.body.error).toBe("You must be 18 or older to join");
+    expect((await http().put("/api/me/profile").set(as(u)).send({ ...profileFor(), birthDate: yearsAgo(18) })).status).toBe(200);
   });
 
   it.each([
     [{ ...profile, firstName: " " }, "Enter your first name"],
     [{ ...profile, gender: "X" }, "Choose your gender"],
     [{ ...profile, interestedIn: undefined }, "Choose who you'd like to meet"],
-    [{ ...profile, confirmAdult: false }, "You must be 18 or older"],
+    [{ ...profile, username: undefined }, "Choose a username"],
+    [{ ...profile, username: "no spaces" }, "Use only letters, numbers, full stops and underscores"],
+    [{ ...profile, username: "admin" }, "That username isn't available"],
+    [{ ...profile, birthDate: undefined }, "Enter your date of birth"],
+    [{ ...profile, birthDate: "2001-02-30" }, "Enter a real date of birth"],
+    [{ ...profile, birthDate: "2999-01-01" }, "Date of birth can't be in the future"],
     [{ ...profile, bio: "x".repeat(301) }, "Keep your bio under 300 characters"],
   ])("refuses invalid input (%#)", async (body, error) => {
     const u = await makeUser({ complete: false });
@@ -56,7 +110,7 @@ describe("finishing a profile", () => {
   it("keeps the first 18+ confirmation date", async () => {
     const u = await makeUser();
     const before = (await prisma.user.findUnique({ where: { id: u.id } }))!.adultConfirmedAt;
-    await http().put("/api/me/profile").set(as(u)).send(profile);
+    await http().put("/api/me/profile").set(as(u)).send(profileFor());
     expect((await prisma.user.findUnique({ where: { id: u.id } }))!.adultConfirmedAt).toEqual(before);
   });
 });

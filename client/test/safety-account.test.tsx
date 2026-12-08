@@ -122,18 +122,33 @@ describe("delete account", () => {
 });
 
 describe("sign-up form", () => {
-  it("sends name, gender, who they'd like to meet, bio and the 18+ confirmation", async () => {
-    auth.me = { firstName: "Asha", gender: null, interestedIn: null, bio: null };
-    const { calls } = mockFetch({ "PUT /me/profile": { ok: true } });
+  it("sends name, @username, date of birth, gender, who they'd like to meet and bio", async () => {
+    auth.me = { firstName: "Asha", username: null, birthDate: null, gender: null, interestedIn: null, bio: null };
+    const { calls } = mockFetch({
+      "GET /me/username-check": { username: "asha.k", available: true, error: null },
+      "PUT /me/profile": { ok: true },
+    });
     render(<ProfileForm />);
     expect(screen.getByLabelText("First name")).toHaveValue("Asha");
+    await userEvent.type(screen.getByLabelText("Username"), "asha.k");
+    expect(await screen.findByText("Available")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Date of birth"), "2001-04-09");
     await userEvent.click(screen.getByLabelText("Woman"));
     await userEvent.click(screen.getByLabelText("Men"));
     await userEvent.type(screen.getByLabelText(/A few lines about you/), "Hiking");
-    await userEvent.click(screen.getByLabelText(/I'm 18 or older/));
     await userEvent.click(screen.getByRole("button", { name: /Continue/ }));
     await waitFor(() => expect(auth.refresh).toHaveBeenCalled());
-    expect(calls[0]!.body).toEqual({ firstName: "Asha", gender: "WOMAN", interestedIn: "MEN", bio: "Hiking", confirmAdult: true });
+    expect(calls.find((c) => c.method === "PUT")!.body).toEqual({
+      firstName: "Asha", username: "asha.k", birthDate: "2001-04-09", gender: "WOMAN", interestedIn: "MEN", bio: "Hiking",
+    });
+  });
+
+  it("says when a username is taken", async () => {
+    auth.me = { firstName: "Asha", username: null, birthDate: null, gender: null, interestedIn: null, bio: null };
+    mockFetch({ "GET /me/username-check": { username: "uppi__", available: false, error: "That username is taken" } });
+    render(<ProfileForm />);
+    await userEvent.type(screen.getByLabelText("Username"), "@Uppi__");
+    expect(await screen.findByText("That username is taken")).toBeInTheDocument();
   });
 
   it("shows what's missing", async () => {

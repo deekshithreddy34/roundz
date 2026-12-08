@@ -133,9 +133,10 @@ async function main() {
         create: {
           email, googleId: `sim:${email}`, firstName, gender,
           interestedIn: gender === "MAN" ? "WOMEN" : gender === "WOMAN" ? "MEN" : "EVERYONE",
+          username: `bot.${gender.toLowerCase()}${i + 1}`, birthDate: new Date(Date.UTC(1996 + (i % 8), i % 12, 10)),
           adultConfirmedAt: new Date(), status: "APPROVED",
         },
-        update: { status: "APPROVED" },
+        update: { status: "APPROVED", username: `bot.${gender.toLowerCase()}${i + 1}`, birthDate: new Date(Date.UTC(1996 + (i % 8), i % 12, 10)) },
       });
       await ensureBotPhotos(user.id, firstName);
       sockets.push(startBot(user));

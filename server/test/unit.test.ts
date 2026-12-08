@@ -70,8 +70,10 @@ describe("login tokens", () => {
   });
 
   it("knows when a profile is complete", () => {
-    const full = { firstName: "A", gender: "MAN", interestedIn: "WOMEN", adultConfirmedAt: new Date() };
+    const full = { firstName: "A", username: "a.b", birthDate: new Date("2000-01-01"), gender: "MAN", interestedIn: "WOMEN", adultConfirmedAt: new Date() };
     expect(isProfileComplete(full)).toBe(true);
+    expect(isProfileComplete({ ...full, username: null })).toBe(false);
+    expect(isProfileComplete({ ...full, birthDate: null })).toBe(false);
     expect(isProfileComplete({ ...full, firstName: null })).toBe(false);
     expect(isProfileComplete({ ...full, adultConfirmedAt: null })).toBe(false);
   });
@@ -108,5 +110,32 @@ describe("themes and origins", () => {
     expect(o).toContain("https://roundz.test");
     expect(o).toContain("capacitor://localhost");
     expect(o).toContain("https://localhost");
+  });
+});
+
+describe("usernames and ages", () => {
+  it("normalizes and checks usernames", async () => {
+    const { normalizeUsername, usernameProblem } = await import("../src/identity.js");
+    expect(normalizeUsername("  @Uppi__ ")).toBe("uppi__");
+    expect(usernameProblem("uppi__")).toBeNull();
+    expect(usernameProblem("j.doe_99")).toBeNull();
+    expect(usernameProblem(".uppi")).toBe("Usernames can't start or end with a full stop");
+    expect(usernameProblem("up..pi")).toBe("Usernames can't have two full stops in a row");
+    expect(usernameProblem("1234")).toBe("Usernames need at least one letter");
+    expect(usernameProblem("x".repeat(31))).toBe("Usernames can be at most 30 characters");
+    expect(usernameProblem("ad_min")).toBe("That username isn't available");
+  });
+
+  it("works out age from a date of birth", async () => {
+    const { ageOn, parseBirthDate, birthDateProblem } = await import("../src/identity.js");
+    const today = new Date("2026-12-08T10:00:00Z");
+    expect(ageOn(new Date("2008-12-08"), today)).toBe(18);
+    expect(ageOn(new Date("2008-12-09"), today)).toBe(17);
+    expect(parseBirthDate("2000-02-29")).not.toBeNull();
+    expect(parseBirthDate("2001-02-29")).toBeNull();
+    expect(parseBirthDate("08/12/2000")).toBeNull();
+    expect(birthDateProblem(new Date("2008-12-09"), today)).toBe("You must be 18 or older to join");
+    expect(birthDateProblem(new Date("1900-01-01"), today)).toBe("Check your date of birth");
+    expect(birthDateProblem(new Date("1999-01-01"), today)).toBeNull();
   });
 });

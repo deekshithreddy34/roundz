@@ -129,7 +129,7 @@ export function JoinCard() {
     body = (
       <div className="space-y-6">
         <Stepper at={1} />
-        <Title sub="Only your first name is ever shown to others.">A little about you</Title>
+        <Title sub="Your table sees your first name and age. Matches also see your @username.">A little about you</Title>
         <ProfileForm />
       </div>
     );

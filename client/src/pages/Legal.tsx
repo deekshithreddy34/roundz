@@ -36,7 +36,7 @@ export function Privacy() {
       <h2>What we collect</h2>
       <ul>
         <li>From Google or Apple sign-in: your email address, name and profile picture link.</li>
-        <li>What you add: first name, gender, who you'd like to meet, confirmation that you're 18 or older, bio, where you spend your days, and 3 photos.</li>
+        <li>What you add: first name, a unique username, date of birth (to check you're 18 or older and show your age), gender, who you'd like to meet, bio, where you spend your days, and 3 photos.</li>
         <li>Your location, only if you choose to share it on your profile. We keep it exact but never show it to anyone; others only see a rough distance like "under 5 km away".</li>
         <li>What happens in rounds and chats: your letters, likes and passes, matches and messages.</li>
         <li>Safety: people you block and reports you make or that are made about you.</li>
@@ -51,6 +51,8 @@ export function Privacy() {
       <h2>Who can see what</h2>
       <ul>
         <li>Your photos, bio and place: your current round partner, people you've matched with, and admins. Photos are never public.</li>
+        <li>Your age: your round partners, matches and admins. Your date of birth itself is never shown to anyone; it is only used to work out your age.</li>
+        <li>Your @username: people you've matched with, and admins.</li>
         <li>Your exact location: nobody. Not other members, not admins.</li>
         <li>Your email: admins only.</li>
       </ul>
