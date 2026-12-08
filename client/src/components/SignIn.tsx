@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { useAuth } from "../auth";
+import { isNative } from "../platform";
+import { NativeSignIn } from "./NativeSignIn";
 
 declare global {
   interface Window {
@@ -31,6 +33,11 @@ function loadGsi(): Promise<void> {
 }
 
 export function SignIn() {
+  if (isNative()) return <NativeSignIn />;
+  return <WebSignIn />;
+}
+
+function WebSignIn() {
   const { refresh } = useAuth();
   const buttonRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);

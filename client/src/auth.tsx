@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { api, ApiError, type Me } from "./api";
+import { api, ApiError, refreshPhotoAccess, type Me } from "./api";
+import { saveToken } from "./platform";
+import { disconnectSocket } from "./socket";
 
 type Ctx = { me: Me | null; loading: boolean; refresh: () => Promise<void>; logout: () => Promise<void> };
 const AuthContext = createContext<Ctx>({ me: null, loading: true, refresh: async () => {}, logout: async () => {} });
@@ -10,6 +12,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     try {
+      await refreshPhotoAccess().catch(() => {});
       setMe(await api<Me>("/me"));
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 401)) console.error(err);
@@ -20,7 +23,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
-    await api("/auth/logout", { method: "POST", body: {} });
+    await api("/auth/logout", { method: "POST", body: {} }).catch(() => {});
+    await saveToken(null);
+    disconnectSocket();
     setMe(null);
   }, []);
 

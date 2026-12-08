@@ -4,7 +4,10 @@ import { OAuth2Client } from "google-auth-library";
 import { z } from "zod";
 import { placeKeyOf } from "../nearby.js";
 import { prisma } from "../db.js";
-import { adminEmails, clearSessionCookie, requireUser, setSessionCookie, signSocketToken } from "../auth.js";
+import { adminEmails, clearSessionCookie, requireUser, setSessionCookie, signMediaToken, signSocketToken, signToken } from "../auth.js";
+import { createRemoteJWKSet, jwtVerify } from "jose";
+import type { Response } from "express";
+import { deleteAccount } from "../account.js";
 import { listPhotos, photoUrl } from "../photos/service.js";
 
 export const authRouter = Router();
@@ -17,19 +20,40 @@ authRouter.get("/auth/socket-token", requireUser, (_req, res) => {
   res.set("Cache-Control", "no-store").json({ token: signSocketToken(res.locals.user.id) });
 });
 
+/** Web client ID plus the Android/iOS client IDs (GOOGLE_CLIENT_IDS, comma-separated). */
+function googleAudiences() {
+  return [process.env.GOOGLE_CLIENT_ID, ...(process.env.GOOGLE_CLIENT_IDS ?? "").split(",")]
+    .map((s) => s?.trim())
+    .filter((s): s is string => Boolean(s));
+}
+
+/** Website: sets the login cookie. Apps ({ app: true }): returns the token for the app to keep. */
+function finishLogin(res: Response, userId: string, app: boolean) {
+  if (app) {
+    res.set("Cache-Control", "no-store").json({ ok: true, token: signToken(userId) });
+    return;
+  }
+  setSessionCookie(res, userId);
+  res.json({ ok: true });
+}
+
+/** Swappable in tests. */
+export const googleVerifier = {
+  verify: async (idToken: string, audience: string[]) => (await google.verifyIdToken({ idToken, audience })).getPayload(),
+};
+
 /** The client sends the ID token from Google's button; we verify it and start a session. */
 authRouter.post("/auth/google", loginLimiter, async (req, res) => {
   const credential = z.string().min(10).safeParse(req.body?.credential);
-  const clientId = process.env.GOOGLE_CLIENT_ID;
-  if (!credential.success || !clientId) {
+  const audience = googleAudiences();
+  if (!credential.success || !audience.length) {
     res.status(400).json({ error: "Missing Google credential" });
     return;
   }
 
   let payload;
   try {
-    const ticket = await google.verifyIdToken({ idToken: credential.data, audience: clientId });
-    payload = ticket.getPayload();
+    payload = await googleVerifier.verify(credential.data, audience);
   } catch {
     res.status(401).json({ error: "Google sign-in failed" });
     return;
@@ -45,7 +69,68 @@ authRouter.post("/auth/google", loginLimiter, async (req, res) => {
     create: { googleId: payload.sub, email, avatarUrl: payload.picture, firstName: payload.given_name },
     update: { email, avatarUrl: payload.picture },
   });
-  setSessionCookie(res, user.id);
+  finishLogin(res, user.id, req.body?.app === true);
+});
+
+/* Sign in with Apple: the App Store requires it next to Google sign-in. */
+const appleKeys = createRemoteJWKSet(new URL("https://appleid.apple.com/auth/keys"));
+/** Swappable in tests. */
+export const appleVerifier = {
+  verify: async (token: string, audience: string[]) =>
+    (await jwtVerify(token, appleKeys, { issuer: "https://appleid.apple.com", audience })).payload,
+};
+
+authRouter.post("/auth/apple", loginLimiter, async (req, res) => {
+  const body = z
+    .object({ identityToken: z.string().min(10), firstName: z.string().trim().max(40).optional(), app: z.boolean().optional() })
+    .safeParse(req.body);
+  const audience = (process.env.APPLE_CLIENT_IDS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (!body.success || !audience.length) {
+    res.status(400).json({ error: "Missing Apple credential" });
+    return;
+  }
+  let claims;
+  try {
+    claims = await appleVerifier.verify(body.data.identityToken, audience);
+  } catch {
+    res.status(401).json({ error: "Apple sign-in failed" });
+    return;
+  }
+  const sub = typeof claims.sub === "string" ? claims.sub : null;
+  if (!sub) {
+    res.status(401).json({ error: "Apple sign-in failed" });
+    return;
+  }
+  const existing = await prisma.user.findFirst({ where: { appleId: sub } });
+  if (existing) return finishLogin(res, existing.id, body.data.app === true);
+
+  // Apple sends the email only the first time, and it may be a private relay address.
+  const email = typeof claims.email === "string" ? claims.email.toLowerCase() : null;
+  if (!email) {
+    res.status(400).json({ error: "Apple didn't share an email. Remove Roundz under Settings > Apple ID > Sign in with Apple, then try again." });
+    return;
+  }
+  if (await prisma.user.findUnique({ where: { email } })) {
+    res.status(409).json({ error: "This email already has an account. Sign in with Google instead." });
+    return;
+  }
+  const user = await prisma.user.create({ data: { appleId: sub, email, firstName: body.data.firstName || null } });
+  finishLogin(res, user.id, body.data.app === true);
+});
+
+/** Photo links in the apps carry this short-lived token, since images can't send a login header. */
+authRouter.get("/auth/media-token", requireUser, (_req, res) => {
+  res.set("Cache-Control", "no-store").json({ token: signMediaToken(res.locals.user.id) });
+});
+
+/** Deletes the account and everything in it. Required by both app stores. */
+authRouter.delete("/me", requireUser, async (req, res) => {
+  if (req.body?.confirm !== "DELETE") {
+    res.status(400).json({ error: "Type DELETE to confirm" });
+    return;
+  }
+  await deleteAccount(res.locals.user.id);
+  clearSessionCookie(res);
   res.json({ ok: true });
 });
 
@@ -65,8 +150,7 @@ authRouter.post("/auth/dev", async (req, res) => {
     create: { googleId: `dev:${email.data}`, email: email.data },
     update: {},
   });
-  setSessionCookie(res, user.id);
-  res.json({ ok: true });
+  finishLogin(res, user.id, req.body?.app === true);
 });
 
 authRouter.post("/auth/logout", (_req, res) => {

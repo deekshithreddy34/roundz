@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { api } from "../api";
+import { Geolocation } from "@capacitor/geolocation";
+import { isNative } from "../platform";
 
 const why: Record<number, string> = {
   1: "Location is blocked for this site. Allow it in your browser's site settings, then try again.",
@@ -12,7 +14,25 @@ export function LocationEditor({ savedAt, onSaved }: { savedAt: string | null; o
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  function share() {
+  async function share() {
+    if (isNative()) {
+      setBusy(true);
+      setMsg(null);
+      try {
+        const perm = await Geolocation.requestPermissions({ permissions: ["location"] });
+        if (perm.location === "denied") throw Object.assign(new Error(), { code: 1 });
+        const pos = await Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 15_000 });
+        await api("/me/location", { method: "PUT", body: { lat: pos.coords.latitude, lng: pos.coords.longitude } });
+        onSaved();
+        setMsg({ ok: true, text: "Location saved" });
+      } catch (e) {
+        const code = (e as { code?: number }).code;
+        setMsg({ ok: false, text: code === 1 ? "Location is off for Roundz. Turn it on in your phone's settings, then try again." : (e as Error).message || "Couldn't get your location." });
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (!("geolocation" in navigator)) {
       setMsg({ ok: false, text: "This browser can't share a location." });
       return;

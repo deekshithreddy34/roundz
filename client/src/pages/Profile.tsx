@@ -5,6 +5,7 @@ import { PhotoManager } from "../components/PhotoManager";
 import { PhotoGallery } from "../components/PhotoGallery";
 import { Portrait } from "../components/Art";
 import { BioEditor } from "../components/BioEditor";
+import { DeleteAccount } from "../components/DeleteAccount";
 import { BlockedList } from "../components/BlockedList";
 import { PlaceEditor } from "../components/PlaceEditor";
 import { LocationEditor } from "../components/LocationEditor";
@@ -117,10 +118,15 @@ export default function Profile() {
                   <span className="truncate font-semibold">{v}</span>
                 </div>
               ))}
-              <div className="px-6 py-4">
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-6 py-4">
                 <button onClick={logout} className="text-sm font-semibold text-accent hover:underline">
                   Sign out
                 </button>
+                <Link to="/privacy" className="text-sm text-muted hover:underline">Privacy</Link>
+                <Link to="/terms" className="text-sm text-muted hover:underline">Terms</Link>
+              </div>
+              <div className="px-6 py-4">
+                <DeleteAccount />
               </div>
             </div>
           </section>

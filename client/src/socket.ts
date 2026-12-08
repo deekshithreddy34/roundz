@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { io, type Socket } from "socket.io-client";
+import { api } from "./api";
+import { apiBase, isNative, withPhotoLinks } from "./platform";
 
 let socket: Socket | null = null;
 
@@ -8,7 +10,7 @@ let socket: Socket | null = null;
  * In production VITE_SOCKET_URL points straight at the API server, and the socket
  * proves who you are with a short-lived token fetched from /api (same site, so the cookie works).
  */
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL as string | undefined;
+const SOCKET_URL = (import.meta.env.VITE_SOCKET_URL as string | undefined) || (isNative() ? apiBase() : undefined);
 
 export function getSocket(): Socket {
   socket ??= SOCKET_URL
@@ -16,15 +18,20 @@ export function getSocket(): Socket {
         autoConnect: false,
         transports: ["websocket"],
         auth: (cb) => {
-          fetch("/api/auth/socket-token", { credentials: "same-origin" })
-            .then((r) => (r.ok ? r.json() : { token: "" }))
-            .then((d: { token?: string }) => cb({ token: d.token ?? "" }))
+          api<{ token: string }>("/auth/socket-token")
+            .then((d) => cb({ token: d.token ?? "" }))
             .catch(() => cb({ token: "" }));
         },
       })
     : io({ autoConnect: false, withCredentials: true });
   if (!socket.connected && !socket.active) socket.connect();
   return socket;
+}
+
+/** Closes the live connection (on sign out), so the next person starts fresh. */
+export function disconnectSocket() {
+  socket?.disconnect();
+  socket = null;
 }
 
 export type Ack = { ok: boolean; error?: string };
@@ -75,7 +82,7 @@ export function useRoom() {
     const s = getSocket();
     const onState = (st: RoomState) => {
       setOffset(st.serverNow - Date.now());
-      setState(st);
+      setState(withPhotoLinks(st));
     };
     const onConnect = () => {
       setConnected(true);

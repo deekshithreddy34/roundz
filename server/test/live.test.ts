@@ -1,0 +1,346 @@
+import { createServer, type Server as HttpServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { io as connect, type Socket } from "socket.io-client";
+import type { Server } from "socket.io";
+import { createApp } from "../src/app.js";
+import { attachSockets } from "../src/live/socket.js";
+import { prisma } from "../src/db.js";
+import { signSocketToken, signToken } from "../src/auth.js";
+import { clearSessionCache } from "../src/live/sessions.js";
+import { as, http, liveSession, makeAdmin, makeMan, makeMatch, makeTheme, makeUser, sleep, until } from "./helpers.js";
+
+/* A real server on a random port, with real sockets. Rounds are 3s + 3s here (see vitest.config.ts). */
+let server: HttpServer;
+let ioServer: Server;
+let url = "";
+const clients: Socket[] = [];
+
+beforeAll(async () => {
+  server = createServer(createApp());
+  ioServer = attachSockets(server);
+  await new Promise<void>((r) => server.listen(0, r));
+  url = `http://localhost:${(server.address() as AddressInfo).port}`;
+});
+afterAll(async () => {
+  ioServer.close();
+  await new Promise((r) => server.close(r));
+});
+afterEach(() => {
+  clients.splice(0).forEach((c) => c.close());
+});
+
+type State = { phase: string; room: { id: string; memberCount: number } | null; round: null | Record<string, any> };
+type Client = { s: Socket; states: State[]; ended: any[]; messages: any[]; changed: number; last: () => State | undefined; error?: string };
+
+async function join(user: { id: string }, opts: { viaToken?: boolean } = {}): Promise<Client> {
+  const s = connect(url, {
+    transports: ["websocket"],
+    reconnection: false,
+    ...(opts.viaToken ? { auth: { token: signSocketToken(user.id) } } : { extraHeaders: { cookie: `rz_session=${signToken(user.id)}` } }),
+  });
+  clients.push(s);
+  const c: Client = { s, states: [], ended: [], messages: [], changed: 0, last: () => c.states.at(-1) };
+  s.on("state", (x) => c.states.push(x));
+  s.on("round:ended", (x) => c.ended.push(x));
+  s.on("chat:message", (x) => c.messages.push(x));
+  s.on("matches:changed", () => c.changed++);
+  await new Promise<void>((resolve) => {
+    s.on("connect", () => resolve());
+    s.on("connect_error", (e) => ((c.error = e.message), resolve()));
+  });
+  if (!c.error) await until(() => c.states.length > 0, 3000, "first state");
+  return c;
+}
+const emit = (c: Client, event: string, payload: unknown = {}) =>
+  new Promise<{ ok: boolean; error?: string }>((r) => c.s.emit(event, payload, r));
+const sit = async (c: Client) => {
+  const res = await emit(c, "room:join");
+  expect(res).toEqual({ ok: true });
+};
+const partnerOf = (c: Client) => c.last()?.round?.partner;
+
+describe("connecting", () => {
+  it("refuses people who aren't approved members", async () => {
+    const c = await join(await makeUser({ status: "PENDING" }));
+    expect(c.error).toBe("not_allowed");
+    const few = await join(await makeUser({ photos: 2 }));
+    expect(few.error).toBe("not_allowed");
+  });
+
+  it("accepts the login cookie or a short-lived socket token", async () => {
+    await liveSession();
+    expect((await join(await makeUser())).last()?.phase).toBe("OUTSIDE");
+    expect((await join(await makeUser(), { viaToken: true })).last()?.phase).toBe("OUTSIDE");
+  });
+
+  it("says when there's no session, or it hasn't started", async () => {
+    const u = await makeUser();
+    expect((await join(u)).last()?.phase).toBe("NO_SESSION");
+    const theme = await makeTheme();
+    await prisma.session.create({ data: { themeId: theme.id, startsAt: new Date(Date.now() + 3600_000), endsAt: new Date(Date.now() + 7200_000) } });
+    clearSessionCache();
+    const c = await join(u);
+    expect(c.last()?.phase).toBe("NOT_STARTED");
+    expect(await emit(c, "room:join")).toEqual({ ok: false, error: "The session isn't open right now" });
+  });
+});
+
+describe("taking a seat and pairing", () => {
+  it("seats you and waits until someone who fits arrives", async () => {
+    await liveSession();
+    const a = await join(await makeUser());
+    await sit(a);
+    expect(a.last()?.phase).toBe("WAITING");
+    expect(a.last()?.room?.memberCount).toBe(1);
+  });
+
+  it("pairs a woman and a man who fit, showing name, bio, place and a rough distance only", async () => {
+    await liveSession();
+    const wen = await makeUser({ firstName: "Wen", bio: "loves maps", lat: 12.97, lng: 77.59 });
+    const raj = await makeMan({ firstName: "Raj", bio: "chef", placeKey: "x college", placeName: "X College", lat: 12.97, lng: 77.62 });
+    const a = await join(wen);
+    const b = await join(raj);
+    await sit(a);
+    await sit(b);
+    await until(() => a.last()?.round && b.last()?.round, 3000, "round");
+    expect(partnerOf(a)).toMatchObject({ id: raj.id, firstName: "Raj", bio: "chef", place: { kind: "COLLEGE", name: "X College" }, distance: "Under 5 km away" });
+    expect(partnerOf(a)?.photos).toHaveLength(3);
+    expect(partnerOf(b)?.firstName).toBe("Wen");
+    expect(JSON.stringify(a.states)).not.toMatch(/"lat"|"lng"|77\.6/);
+    expect(a.last()?.round?.stage).toBe("INTRO");
+  });
+
+  it("doesn't pair people who don't fit", async () => {
+    await liveSession();
+    const a = await join(await makeUser());
+    const b = await join(await makeUser()); // two women who like men
+    await sit(a);
+    await sit(b);
+    await sleep(500);
+    expect(a.last()?.phase).toBe("WAITING");
+    expect(b.last()?.phase).toBe("WAITING");
+  });
+
+  it("puts people arriving together at the same table", async () => {
+    await liveSession();
+    const a = await join(await makeUser());
+    const b = await join(await makeMan());
+    await Promise.all([sit(a), sit(b)]);
+    await until(() => a.last()?.round, 3000, "round");
+    expect(a.last()?.room?.id).toBe(b.last()?.room?.id);
+  });
+
+  it("opens a new table once one has 10 people", async () => {
+    await liveSession();
+    const people = [];
+    for (let i = 0; i < 11; i++) people.push(await join(await makeUser()));
+    for (const p of people) await sit(p);
+    const tables = new Set(people.map((p) => p.last()?.room?.id));
+    expect(tables.size).toBe(2);
+  });
+
+  it("pairs someone from the same place before whoever waited longest", async () => {
+    await liveSession();
+    const far = await join(await makeMan({ firstName: "Far" }));
+    const same = await join(await makeMan({ firstName: "Same", placeKey: "x college" }));
+    await sit(far);
+    await sit(same);
+    const wen = await join(await makeUser({ placeKey: "x college" }));
+    await sit(wen);
+    await until(() => wen.last()?.round, 3000, "round");
+    expect(partnerOf(wen)?.firstName).toBe("Same");
+  });
+
+  it("pairs the nearest person when no one shares a place", async () => {
+    await liveSession();
+    const far = await join(await makeMan({ firstName: "Far", lat: 28.61, lng: 77.2 }));
+    const near = await join(await makeMan({ firstName: "Near", lat: 12.97, lng: 77.62 }));
+    await sit(far);
+    await sit(near);
+    const wen = await join(await makeUser({ lat: 12.97, lng: 77.59 }));
+    await sit(wen);
+    await until(() => wen.last()?.round, 3000, "round");
+    expect(partnerOf(wen)?.firstName).toBe("Near");
+  });
+
+  it("never pairs people who already matched before", async () => {
+    await liveSession();
+    const wen = await makeUser();
+    const raj = await makeMan();
+    await makeMatch(wen, raj);
+    const a = await join(wen);
+    const b = await join(raj);
+    await sit(a);
+    await sit(b);
+    await sleep(500);
+    expect(a.last()?.round).toBeNull();
+  });
+
+  it("never pairs people when either blocked the other", async () => {
+    await liveSession();
+    const wen = await makeUser();
+    const raj = await makeMan();
+    await prisma.block.create({ data: { blockerId: raj.id, blockedId: wen.id } });
+    const a = await join(wen);
+    const b = await join(raj);
+    await sit(a);
+    await sit(b);
+    await sleep(500);
+    expect(a.last()?.round).toBeNull();
+  });
+
+  it("won't start a round that can't finish before the session ends", async () => {
+    const theme = await makeTheme();
+    await prisma.session.create({ data: { themeId: theme.id, startsAt: new Date(Date.now() - 1000), endsAt: new Date(Date.now() + 4000) } });
+    clearSessionCache();
+    const a = await join(await makeUser());
+    const b = await join(await makeMan());
+    await sit(a);
+    await sit(b);
+    await sleep(500);
+    expect(a.last()?.round).toBeNull();
+  });
+});
+
+async function pairUp() {
+  await liveSession();
+  const wenU = await makeUser({ firstName: "Wen" });
+  const rajU = await makeMan({ firstName: "Raj" });
+  const a = await join(wenU);
+  const b = await join(rajU);
+  await sit(a);
+  await sit(b);
+  await until(() => a.last()?.round && b.last()?.round, 3000, "round");
+  return { a, b, wenU, rajU };
+}
+
+describe("a round", () => {
+  it("keeps letters private until both are written, then moves to deciding", async () => {
+    const { a, b } = await pairUp();
+    expect(await emit(a, "round:intro", { text: "Hi Raj" })).toEqual({ ok: true });
+    await until(() => b.last()?.round?.partnerIntroDone, 2000, "partner done");
+    expect(b.last()?.round?.partnerIntro).toBeNull();
+    await emit(b, "round:intro", { text: "Hi Wen" });
+    await until(() => a.last()?.round?.stage === "SWIPE", 2000, "swipe");
+    expect(a.last()?.round?.partnerIntro).toBe("Hi Wen");
+    expect(b.last()?.round?.partnerIntro).toBe("Hi Raj");
+  });
+
+  it("refuses an empty or too-long letter", async () => {
+    const { a } = await pairUp();
+    expect((await emit(a, "round:intro", { text: "   " })).ok).toBe(false);
+    expect((await emit(a, "round:intro", { text: "x".repeat(501) })).ok).toBe(false);
+  });
+
+  it("makes a match when both like, with a chat", async () => {
+    const { a, b, wenU, rajU } = await pairUp();
+    await emit(a, "round:intro", { text: "Hi" });
+    await emit(b, "round:intro", { text: "Hey" });
+    await until(() => a.last()?.round?.stage === "SWIPE", 2000);
+    await emit(a, "round:vote", { choice: "LIKE" });
+    await emit(b, "round:vote", { choice: "LIKE" });
+    await until(() => a.ended.length && b.ended.length, 2000, "results");
+    expect(a.ended[0]).toMatchObject({ outcome: "MATCH", partnerName: "Raj" });
+    expect(a.ended[0].matchId).toBeTruthy();
+    const [userAId, userBId] = [wenU.id, rajU.id].sort();
+    expect(await prisma.match.findUnique({ where: { userAId_userBId: { userAId: userAId!, userBId: userBId! } } })).toBeTruthy();
+  });
+
+  it("is no match when either passes, and the other isn't told who passed", async () => {
+    const { a, b } = await pairUp();
+    await emit(a, "round:intro", { text: "Hi" });
+    await emit(b, "round:intro", { text: "Hey" });
+    await until(() => a.last()?.round?.stage === "SWIPE", 2000);
+    await emit(a, "round:vote", { choice: "LIKE" });
+    await sleep(200);
+    expect(b.last()?.round?.myVote).toBeNull(); // Raj can't see Wen's vote
+    await emit(b, "round:vote", { choice: "PASS" });
+    await until(() => a.ended.length && b.ended.length, 2000);
+    expect(a.ended[0].outcome).toBe("NO_MATCH");
+    expect(b.ended[0].outcome).toBe("NO_MATCH");
+    expect(await prisma.match.count()).toBe(0);
+  });
+
+  it("puts both back to waiting at the same table afterwards", async () => {
+    const { a, b } = await pairUp();
+    await emit(a, "round:intro", { text: "Hi" });
+    await emit(b, "round:intro", { text: "Hey" });
+    await until(() => a.last()?.round?.stage === "SWIPE", 2000);
+    await emit(a, "round:vote", { choice: "PASS" });
+    await emit(b, "round:vote", { choice: "PASS" });
+    await until(() => a.last()?.phase === "WAITING", 2000);
+    expect(a.last()?.room?.id).toBe(b.last()?.room?.id);
+  });
+
+  it("expires when letters aren't written in time", async () => {
+    const { a, b } = await pairUp();
+    await until(() => a.ended.length && b.ended.length, 6000, "expiry");
+    expect(a.ended[0].outcome).toBe("EXPIRED");
+  });
+
+  it("ends for the partner when someone leaves, saying they left", async () => {
+    const { a, b } = await pairUp();
+    await emit(a, "room:leave");
+    await until(() => b.ended.length, 2000);
+    expect(b.ended[0]).toMatchObject({ outcome: "EXPIRED", partnerLeft: true });
+    expect(a.last()?.phase).toBe("OUTSIDE");
+  });
+
+  it("ends right away when one blocks the other, shown as plain no-match", async () => {
+    const { a, b, rajU } = await pairUp();
+    const res = await http().post("/api/blocks").set(as({ id: (await prisma.user.findFirst({ where: { firstName: "Wen" } }))!.id })).send({ userId: rajU.id });
+    expect(res.status).toBe(200);
+    await until(() => a.ended.length && b.ended.length, 2000);
+    expect(b.ended[0]).toMatchObject({ outcome: "NO_MATCH", partnerLeft: false });
+  });
+});
+
+describe("chat", () => {
+  async function matched() {
+    await liveSession();
+    const wen = await makeUser();
+    const raj = await makeMan();
+    const { match } = await makeMatch(wen, raj);
+    const a = await join(wen);
+    const b = await join(raj);
+    return { a, b, wen, raj, match };
+  }
+
+  it("delivers a message to both people and saves it", async () => {
+    const { a, b, match } = await matched();
+    expect(await emit(a, "chat:send", { matchId: match.id, body: " hello " })).toEqual({ ok: true });
+    await until(() => b.messages.length && a.messages.length, 2000);
+    expect(b.messages[0]).toMatchObject({ matchId: match.id, body: "hello" });
+    expect(await prisma.message.count()).toBe(1);
+  });
+
+  it("refuses an empty message, or a chat that isn't mine", async () => {
+    const { a, match } = await matched();
+    expect((await emit(a, "chat:send", { matchId: match.id, body: "  " })).ok).toBe(false);
+    const outsider = await join(await makeMan());
+    expect(await emit(outsider, "chat:send", { matchId: match.id, body: "hi" })).toEqual({ ok: false, error: "Chat not found" });
+  });
+
+  it("closes once either blocks, and tells both to refresh their letters", async () => {
+    const { a, b, wen, raj, match } = await matched();
+    await http().post("/api/blocks").set(as(raj)).send({ userId: wen.id });
+    await until(() => a.changed && b.changed, 2000);
+    expect(await emit(a, "chat:send", { matchId: match.id, body: "hi?" })).toEqual({ ok: false, error: "This conversation is closed" });
+  });
+});
+
+describe("suspension", () => {
+  it("removes a suspended member from live rooms and keeps them out", async () => {
+    await liveSession();
+    const admin = await makeAdmin();
+    const bad = await makeMan();
+    const c = await join(bad);
+    await sit(c);
+    let disconnected = false;
+    c.s.on("disconnect", () => (disconnected = true));
+    await http().patch(`/api/admin/members/${bad.id}`).set(as(admin)).send({ status: "REJECTED" });
+    await until(() => disconnected, 3000, "kick");
+    expect((await join(bad)).error).toBe("not_allowed");
+  });
+});

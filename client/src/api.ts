@@ -1,21 +1,35 @@
+import { apiBase, ensureMediaToken, isNative, loadToken, withPhotoLinks } from "./platform";
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
   }
 }
 
+async function headers(json: boolean): Promise<Record<string, string>> {
+  const h: Record<string, string> = json ? { "Content-Type": "application/json" } : {};
+  const t = await loadToken();
+  if (t) h.Authorization = `Bearer ${t}`;
+  return h;
+}
+
+/** Calls the API. Works the same on the website (cookie) and in the apps (token header). */
 export async function api<T = unknown>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  const res = await fetch(`/api${path}`, {
+  const res = await fetch(`${apiBase()}/api${path}`, {
     method: init.method ?? "GET",
-    credentials: "same-origin",
-    headers: init.body !== undefined ? { "Content-Type": "application/json" } : undefined,
+    credentials: isNative() ? "omit" : "same-origin",
+    headers: await headers(init.body !== undefined),
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
   });
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, data.error ?? "Something went wrong");
-  return data as T;
+  return withPhotoLinks(data) as T;
 }
+
+/** In the apps, refreshes the photo-only token before pages show photos. */
+export const refreshPhotoAccess = () =>
+  ensureMediaToken(async () => (await api<{ token: string }>("/auth/media-token")).token);
 
 export type Gender = "MAN" | "WOMAN" | "NON_BINARY";
 export type InterestedIn = "MEN" | "WOMEN" | "EVERYONE";
@@ -27,10 +41,15 @@ export type Photo = { id: string; url: string };
 export async function uploadPhoto(blob: Blob): Promise<Photo[]> {
   const form = new FormData();
   form.append("photo", blob, "photo.jpg");
-  const res = await fetch("/api/me/photos", { method: "POST", body: form, credentials: "same-origin" });
+  const res = await fetch(`${apiBase()}/api/me/photos`, {
+    method: "POST",
+    body: form,
+    credentials: isNative() ? "omit" : "same-origin",
+    headers: await headers(false),
+  });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, data.error ?? "Upload failed");
-  return data.photos;
+  return withPhotoLinks(data.photos);
 }
 
 export type Me = {

@@ -1,0 +1,168 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { appleVerifier, googleVerifier } from "../src/routes/auth.js";
+import { prisma } from "../src/db.js";
+import { signMediaToken, signSocketToken, verifyToken } from "../src/auth.js";
+import { as, cookieFor, http, makeUser } from "./helpers.js";
+
+const googlePayload = (o: Record<string, unknown> = {}) => ({
+  sub: "google-123", email: "Asha@Gmail.com", email_verified: true, given_name: "Asha", picture: "https://x/p.jpg", ...o,
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("Google sign-in", () => {
+  it("creates the member and sets the login cookie on the website", async () => {
+    vi.spyOn(googleVerifier, "verify").mockResolvedValue(googlePayload() as never);
+    const res = await http().post("/api/auth/google").send({ credential: "google-id-token" });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ ok: true });
+    expect(res.headers["set-cookie"]?.[0]).toMatch(/rz_session=.+HttpOnly/);
+    const u = await prisma.user.findUnique({ where: { googleId: "google-123" } });
+    expect(u?.email).toBe("asha@gmail.com");
+    expect(u?.firstName).toBe("Asha");
+    expect(u?.status).toBe("PENDING");
+  });
+
+  it("returns a token (no cookie) for the apps", async () => {
+    vi.spyOn(googleVerifier, "verify").mockResolvedValue(googlePayload() as never);
+    const res = await http().post("/api/auth/google").send({ credential: "google-id-token", app: true });
+    expect(res.status).toBe(200);
+    expect(res.headers["set-cookie"]).toBeUndefined();
+    expect(verifyToken(res.body.token)).toBeTruthy();
+    expect(res.headers["cache-control"]).toBe("no-store");
+  });
+
+  it("accepts the web and the app client IDs as audience", async () => {
+    const spy = vi.spyOn(googleVerifier, "verify").mockResolvedValue(googlePayload() as never);
+    await http().post("/api/auth/google").send({ credential: "google-id-token" });
+    expect(spy.mock.calls[0]![1]).toEqual(["web-client.apps.googleusercontent.com", "android-client.apps.googleusercontent.com"]);
+  });
+
+  it("signs in the same member again, updating email and picture", async () => {
+    vi.spyOn(googleVerifier, "verify").mockResolvedValue(googlePayload() as never);
+    await http().post("/api/auth/google").send({ credential: "google-id-token" });
+    vi.spyOn(googleVerifier, "verify").mockResolvedValue(googlePayload({ email: "new@gmail.com", picture: "https://x/2.jpg" }) as never);
+    await http().post("/api/auth/google").send({ credential: "google-id-token" });
+    expect(await prisma.user.count()).toBe(1);
+    expect((await prisma.user.findFirst())?.email).toBe("new@gmail.com");
+  });
+
+  it("refuses a bad Google token", async () => {
+    vi.spyOn(googleVerifier, "verify").mockRejectedValue(new Error("bad"));
+    const res = await http().post("/api/auth/google").send({ credential: "google-id-token" });
+    expect(res.status).toBe(401);
+    expect(res.body.error).toBe("Google sign-in failed");
+  });
+
+  it("refuses an unverified email", async () => {
+    vi.spyOn(googleVerifier, "verify").mockResolvedValue(googlePayload({ email_verified: false }) as never);
+    const res = await http().post("/api/auth/google").send({ credential: "google-id-token" });
+    expect(res.status).toBe(401);
+  });
+
+  it("refuses a missing credential", async () => {
+    const res = await http().post("/api/auth/google").send({});
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("Missing Google credential");
+  });
+});
+
+describe("Apple sign-in", () => {
+  it("creates the member with the name Apple shares the first time", async () => {
+    vi.spyOn(appleVerifier, "verify").mockResolvedValue({ sub: "apple-1", email: "x@privaterelay.appleid.com" } as never);
+    const res = await http().post("/api/auth/apple").send({ identityToken: "apple-token-123", firstName: "Ravi", app: true });
+    expect(res.status).toBe(200);
+    expect(verifyToken(res.body.token)).toBeTruthy();
+    const u = await prisma.user.findFirst({ where: { appleId: "apple-1" } });
+    expect(u?.firstName).toBe("Ravi");
+    expect(u?.googleId).toBeNull();
+  });
+
+  it("signs the same Apple account in again without an email", async () => {
+    vi.spyOn(appleVerifier, "verify").mockResolvedValue({ sub: "apple-1", email: "x@privaterelay.appleid.com" } as never);
+    await http().post("/api/auth/apple").send({ identityToken: "apple-token-123", app: true });
+    vi.spyOn(appleVerifier, "verify").mockResolvedValue({ sub: "apple-1" } as never);
+    const res = await http().post("/api/auth/apple").send({ identityToken: "apple-token-123", app: true });
+    expect(res.status).toBe(200);
+    expect(await prisma.user.count()).toBe(1);
+  });
+
+  it("asks to re-share when Apple sends no email for a new account", async () => {
+    vi.spyOn(appleVerifier, "verify").mockResolvedValue({ sub: "apple-2" } as never);
+    const res = await http().post("/api/auth/apple").send({ identityToken: "apple-token-123" });
+    expect(res.status).toBe(400);
+  });
+
+  it("won't create a second account for an email that already exists", async () => {
+    await makeUser({ email: "taken@gmail.com" });
+    vi.spyOn(appleVerifier, "verify").mockResolvedValue({ sub: "apple-3", email: "taken@gmail.com" } as never);
+    const res = await http().post("/api/auth/apple").send({ identityToken: "apple-token-123" });
+    expect(res.status).toBe(409);
+  });
+
+  it("refuses a bad Apple token", async () => {
+    vi.spyOn(appleVerifier, "verify").mockRejectedValue(new Error("bad"));
+    expect((await http().post("/api/auth/apple").send({ identityToken: "apple-token-123" })).status).toBe(401);
+  });
+});
+
+describe("staying signed in", () => {
+  it("works with the cookie (website)", async () => {
+    const u = await makeUser();
+    const res = await http().get("/api/me").set("Cookie", cookieFor(u));
+    expect(res.status).toBe(200);
+    expect(res.body.id).toBe(u.id);
+  });
+
+  it("works with a Bearer token (apps)", async () => {
+    const u = await makeUser();
+    const res = await http().get("/api/me").set(as(u));
+    expect(res.status).toBe(200);
+    expect(res.body.email).toBe(u.email);
+  });
+
+  it("refuses no token, a bad token, and a photo-only token", async () => {
+    const u = await makeUser();
+    expect((await http().get("/api/me")).status).toBe(401);
+    expect((await http().get("/api/me").set("Authorization", "Bearer junk")).status).toBe(401);
+    expect((await http().get("/api/me").set("Authorization", `Bearer ${signMediaToken(u.id)}`)).status).toBe(401);
+    expect((await http().get("/api/me").set("Authorization", `Bearer ${signSocketToken(u.id)}`)).status).toBe(401);
+  });
+
+  it("clears a cookie for a deleted member", async () => {
+    const u = await makeUser();
+    await prisma.user.delete({ where: { id: u.id } });
+    const res = await http().get("/api/me").set("Cookie", cookieFor(u));
+    expect(res.status).toBe(401);
+    expect(res.headers["set-cookie"]?.[0]).toMatch(/rz_session=;/);
+  });
+
+  it("hands out short-lived socket and photo tokens", async () => {
+    const u = await makeUser();
+    const s = await http().get("/api/auth/socket-token").set(as(u));
+    expect(verifyToken(s.body.token, ["socket"])).toBe(u.id);
+    const m = await http().get("/api/auth/media-token").set(as(u));
+    expect(verifyToken(m.body.token, ["media"])).toBe(u.id);
+  });
+
+  it("signs out by clearing the cookie", async () => {
+    const res = await http().post("/api/auth/logout").send({});
+    expect(res.status).toBe(200);
+    expect(res.headers["set-cookie"]?.[0]).toMatch(/rz_session=;/);
+  });
+});
+
+describe("local test sign-in", () => {
+  it("signs in by email when DEV_LOGIN is on", async () => {
+    const res = await http().post("/api/auth/dev").send({ email: "Dev@Test.local", app: true });
+    expect(res.status).toBe(200);
+    expect((await prisma.user.findFirst())?.email).toBe("dev@test.local");
+  });
+
+  it("is switched off in production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const res = await http().post("/api/auth/dev").send({ email: "a@b.c" });
+    vi.unstubAllEnvs();
+    expect(res.status).toBe(404);
+  });
+});

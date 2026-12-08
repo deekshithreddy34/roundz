@@ -1,4 +1,4 @@
-import type { RequestHandler, Response } from "express";
+import type { Request, RequestHandler, Response } from "express";
 import jwt from "jsonwebtoken";
 import { prisma } from "./db.js";
 
@@ -23,13 +23,32 @@ export function signSocketToken(userId: string): string {
   return jwt.sign({ sub: userId, use: "socket" }, secret(), { expiresIn: "2m" });
 }
 
-/** Returns the user id in a login token, or null if it's invalid or expired. */
-export function verifyToken(token: string): string | null {
+/**
+ * For photos in the phone apps: an <img> can't send a login header, so photo links carry this instead.
+ * It only opens photos (never the rest of the API) and expires in a day.
+ */
+export function signMediaToken(userId: string): string {
+  return jwt.sign({ sub: userId, use: "media" }, secret(), { expiresIn: "1d" });
+}
+
+type TokenUse = "session" | "socket" | "media";
+
+/** Returns the user id in a token, or null if it's invalid, expired, or meant for something else. */
+export function verifyToken(token: string, uses: TokenUse[] = ["session"]): string | null {
   try {
-    return (jwt.verify(token, secret()) as { sub: string }).sub;
+    const p = jwt.verify(token, secret()) as { sub: string; use?: TokenUse };
+    return uses.includes(p.use ?? "session") ? p.sub : null;
   } catch {
     return null;
   }
+}
+
+/** The login token: the cookie on the website, or "Authorization: Bearer …" from the apps. */
+export function tokenFrom(req: Request): { token: string; via: "cookie" | "header" } | null {
+  const h = req.headers.authorization;
+  if (h?.startsWith("Bearer ")) return { token: h.slice(7).trim(), via: "header" };
+  const c = req.cookies?.[COOKIE];
+  return c ? { token: c, via: "cookie" } : null;
 }
 
 /** Reads one cookie from a raw Cookie header (used by Socket.IO, which has no cookie-parser). */
@@ -69,15 +88,15 @@ export function adminEmails(): string[] {
 
 /** Loads the signed-in user into res.locals.user, or answers 401. */
 export const requireUser: RequestHandler = async (req, res, next) => {
-  const token = req.cookies?.[COOKIE];
-  if (!token) {
+  const found = tokenFrom(req);
+  if (!found) {
     res.status(401).json({ error: "Not signed in" });
     return;
   }
-  const userId = verifyToken(token);
+  const userId = verifyToken(found.token);
   const user = userId ? await prisma.user.findUnique({ where: { id: userId } }) : null;
   if (!user) {
-    clearSessionCookie(res);
+    if (found.via === "cookie") clearSessionCookie(res);
     res.status(401).json({ error: "Not signed in" });
     return;
   }

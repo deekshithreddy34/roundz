@@ -30,7 +30,9 @@ enum MemberStatus {
 /// Someone who signed in with Google. New members wait for approval.
 model User {
   id           String        @id @default(cuid())
-  googleId     String        @unique
+  /// One of these is set, depending on how they signed in.
+  googleId     String?       @unique
+  appleId      String?
   email        String        @unique
   avatarUrl    String?
   firstName    String?
@@ -69,6 +71,7 @@ model User {
 
   @@index([status])
   @@index([placeKey])
+  @@index([appleId])
 }
 
 enum RoundStage {

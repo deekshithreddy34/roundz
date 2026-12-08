@@ -3,7 +3,7 @@ import multer from "multer";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { requireUser } from "../auth.js";
+import { requireUser, verifyToken } from "../auth.js";
 import { storage } from "../photos/storage.js";
 import {
   addPhoto, canViewPhotosOf, listPhotos, PhotoError, photoUrl, removePhoto, reorderPhotos, REQUIRED_PHOTOS,
@@ -88,7 +88,21 @@ photosRouter.post(
 );
 
 /** Photos are never public. Every request is checked against who is asking. */
-photosRouter.get("/photos/:id", requireUser, async (req, res) => {
+/** Photo links in the apps carry ?mt=<media token> instead of a login header. */
+const viewer: RequestHandler = async (req, res, next) => {
+  const mt = typeof req.query.mt === "string" ? req.query.mt : null;
+  if (!mt) return requireUser(req, res, next);
+  const id = verifyToken(mt, ["media"]);
+  const user = id ? await prisma.user.findUnique({ where: { id } }) : null;
+  if (!user) {
+    res.status(401).end();
+    return;
+  }
+  res.locals.user = user;
+  next();
+};
+
+photosRouter.get("/photos/:id", viewer, async (req, res) => {
   const photo = await prisma.photo.findUnique({ where: { id: String(req.params.id) } });
   // 404 rather than 403, so the endpoint doesn't confirm which photos exist.
   if (!photo || !(await canViewPhotosOf(res.locals.user, photo.userId))) {
