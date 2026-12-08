@@ -8,6 +8,7 @@ import { attachSockets } from "../src/live/socket.js";
 import { prisma } from "../src/db.js";
 import { signSocketToken, signToken } from "../src/auth.js";
 import { clearSessionCache } from "../src/live/sessions.js";
+import { ROOM_SIZE } from "../src/live/config.js";
 import { as, http, liveSession, makeAdmin, makeMan, makeMatch, makeTheme, makeUser, sleep, until } from "./helpers.js";
 
 /* A real server on a random port, with real sockets. Rounds are 3s + 3s here (see vitest.config.ts). */
@@ -104,6 +105,68 @@ describe("age-banded sessions", () => {
     await sit(await join(await makeUser({ birthDate: bornAgo(64) })));
     const c = await join(await makeMan({ birthDate: bornAgo(29) }));
     expect(await emit(c, "room:join")).toEqual({ ok: false, error: "This session is for ages 30+" });
+  });
+});
+
+describe("someone in mind", () => {
+  const near = (c: Client, username: string) =>
+    new Promise<{ ok: boolean; waiting?: boolean; error?: string }>((r) => c.s.emit("room:join", { near: username }, r));
+  const roomOf = (c: Client) => c.last()?.room?.id;
+
+  it("waits until the person is seated and a chair is free at their table, then seats you there", async () => {
+    await liveSession();
+    const target = await makeUser({ username: "the.one" });
+    const me = await join(await makeMan());
+
+    // Not at a table yet: wait, nothing else happens.
+    expect(await near(me, "@The.One")).toEqual({ ok: true, waiting: true });
+    expect(me.last()?.room).toBeNull();
+
+    // They sit at a table that fills up: still waiting.
+    const ct = await join(target);
+    await sit(ct);
+    const others: Client[] = [];
+    for (let i = 0; i < ROOM_SIZE - 1; i++) {
+      const c = await join(await (i % 2 ? makeUser() : makeMan()));
+      await sit(c);
+      others.push(c);
+    }
+    expect(others.every((c) => roomOf(c) === roomOf(ct))).toBe(true);
+    expect(await near(me, "the.one")).toEqual({ ok: true, waiting: true });
+
+    // A chair opens: you're seated at their table.
+    await emit(others[0]!, "room:leave");
+    expect(await near(me, "the.one")).toEqual({ ok: true });
+    await until(() => roomOf(me), 3000, "a seat");
+    expect(roomOf(me)).toBe(roomOf(ct));
+  });
+
+  it("seats you at their table straight away when a chair is free", async () => {
+    await liveSession();
+    const target = await makeUser({ username: "near.me" });
+    const ct = await join(target);
+    await sit(ct);
+    const me = await join(await makeUser());
+    expect(await near(me, "near.me")).toEqual({ ok: true });
+    await until(() => roomOf(me), 3000, "a seat");
+    expect(roomOf(me)).toBe(roomOf(ct));
+  });
+
+  it("never seats you with someone who blocked you, and never says so", async () => {
+    await liveSession();
+    const target = await makeUser({ username: "blocked.me" });
+    const meUser = await makeMan();
+    await prisma.block.create({ data: { blockerId: target.id, blockedId: meUser.id } });
+    await sit(await join(target));
+    const me = await join(meUser);
+    expect(await near(me, "blocked.me")).toEqual({ ok: true, waiting: true });
+  });
+
+  it("explains a username that can't be found", async () => {
+    await liveSession();
+    const me = await join(await makeUser({ username: "its.me" }));
+    expect(await near(me, "nobody.here")).toEqual({ ok: false, error: "No member has that username" });
+    expect(await near(me, "its.me")).toEqual({ ok: false, error: "That's you" });
   });
 });
 

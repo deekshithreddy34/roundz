@@ -166,11 +166,24 @@ seq = redis.call("incr", KEYS[1])
 redis.call("zadd", KEYS[2], seq, tostring(seq))
 return tostring(seq)`;
 
-export async function joinRoom(session: Session, user: Profile, n: Notify): Promise<string> {
+/**
+ * Takes a seat. Normally the best-fitting table is chosen. With `nearId` ("someone in mind"), the seat
+ * is only at that member's table: if they aren't seated, their table is full, or either has blocked the
+ * other, nobody is seated and this returns null, so the caller can try again shortly. The answer never
+ * says which of those it was. At the table it's an ordinary seat: pairing works as for everyone else.
+ */
+export async function joinRoom(session: Session, user: Profile, n: Notify, nearId?: string): Promise<string | null> {
   const sid = session.id;
   n.users.add(user.id);
   const already = await redis.hget(k.userRoom(sid), user.id);
   if (already) return already;
+
+  let nearRoom: string | null = null;
+  if (nearId) {
+    nearRoom = await redis.hget(k.userRoom(sid), nearId);
+    if (!nearRoom || (await redis.scard(k.members(sid, nearRoom))) >= ROOM_SIZE) return null;
+    if ((await blockedIds(user.id)).includes(nearId)) return null;
+  }
 
   // Database and setup work happens before any lock, so it never holds anyone else up.
   // People you've matched with before already have a chat, so never pair you again.
@@ -189,6 +202,11 @@ export async function joinRoom(session: Session, user: Profile, n: Notify): Prom
   // No lock for seating: pick a room from a snapshot, then claim the seat atomically in Redis.
   // If the room filled up in the meantime, look again. Nobody waits on anybody else.
   let chosen: string | null = null;
+  if (nearRoom) {
+    // One try: if the last chair went in the meantime, wait like any other full table.
+    chosen = (await redis.eval(CLAIM_SEAT, 3, k.members(sid, nearRoom), k.free(sid, nearRoom), k.userRoom(sid), user.id, Date.now(), ROOM_SIZE, nearRoom)) as string | null;
+    if (!chosen) return null;
+  }
   for (let attempt = 0; attempt < 20 && !chosen; attempt++) {
     const pick = await pickRoom(sid, user, met);
     chosen = (await redis.eval(CLAIM_SEAT, 3, k.members(sid, pick), k.free(sid, pick), k.userRoom(sid), user.id, Date.now(), ROOM_SIZE, pick)) as string | null;
