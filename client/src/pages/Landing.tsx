@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { BRAND } from "../brand";
 import { useAuth } from "../auth";
+import { ageBandLabel, sessionFor } from "../ages";
 import { useSessionTheme } from "../theme";
 import type { Theme } from "../api";
 import { Countdown } from "../components/Countdown";
@@ -159,7 +160,10 @@ export default function Landing() {
     setPreview(l);
   }
 
-  const when = next?.session ? formatSession(next.session.startsAt) : "the next session";
+  // Signed-in members see the next session for their age; visitors see the very next one.
+  const upcoming = sessionFor(next, me?.age);
+  const band = upcoming ? ageBandLabel(upcoming) : null;
+  const when = upcoming ? formatSession(upcoming.startsAt) : "the next session";
 
   return (
     <div className={`page-glow min-h-screen overflow-x-clip ${member ? "pb-24 md:pb-0" : ""}`}>
@@ -210,10 +214,13 @@ export default function Landing() {
               )}
 
               <Reveal delay={0.8}>
-                {next?.session ? (
+                {upcoming ? (
                   <div className="flex flex-wrap items-center gap-5">
-                    <Postmark top="Next session" middle={new Date(next.session.startsAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })} bottom={new Date(next.session.startsAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} size={92} waves={false} />
-                    <Countdown startsAt={next.session.startsAt} endsAt={next.session.endsAt} />
+                    <Postmark top="Next session" middle={new Date(upcoming.startsAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })} bottom={new Date(upcoming.startsAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} size={92} waves={false} />
+                    <div className="space-y-2">
+                      {band && <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">{band}</p>}
+                      <Countdown startsAt={upcoming.startsAt} endsAt={upcoming.endsAt} />
+                    </div>
                   </div>
                 ) : (
                   next && <p className="text-sm text-muted">Next session date coming soon.</p>

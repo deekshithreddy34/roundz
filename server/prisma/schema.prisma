@@ -183,6 +183,10 @@ model Session {
   themeId   String
   startsAt  DateTime
   endsAt    DateTime
+  /// Optional age range, e.g. 18–25. Only members whose age falls inside it can take a seat.
+  /// Null on either side means no limit there.
+  minAge    Int?
+  maxAge    Int?
   createdAt DateTime @default(now())
   rounds    Round[]
 

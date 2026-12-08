@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { ageOn } from "../identity.js";
+import { ageBandProblem, ageOn } from "../identity.js";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { requireAdmin, requireUser } from "../auth.js";
@@ -194,6 +194,8 @@ adminRouter.put("/themes/:id", async (req, res) => {
 const MINUTE = 60_000;
 const WEEK = 7 * 24 * 60 * MINUTE;
 
+const ageField = z.number({ invalid_type_error: "Ages must be whole numbers" }).int("Ages must be whole numbers").nullable();
+
 const sessionSchema = z
   .object({
     themeId: z.string().min(1, "Choose a theme"),
@@ -201,6 +203,9 @@ const sessionSchema = z
     endsAt: z.coerce.date(),
     /** Schedule the same evening this many weeks in a row (1 = just this one). */
     repeatWeeks: z.coerce.number().int().min(1).max(12, "Repeat for at most 12 weeks").default(1),
+    /** Optional age range; null or missing means no limit on that side. */
+    minAge: ageField.default(null),
+    maxAge: ageField.default(null),
   })
   .refine((s) => s.endsAt > s.startsAt, { message: "End time must be after start time" });
 
@@ -208,6 +213,8 @@ const sessionEditSchema = z.object({
   themeId: z.string().min(1, "Choose a theme").optional(),
   startsAt: z.coerce.date().optional(),
   endsAt: z.coerce.date().optional(),
+  minAge: ageField.optional(),
+  maxAge: ageField.optional(),
 });
 
 /** Why these times can't be used, or null if they can. Sessions may not overlap: members can only be at one table. */
@@ -240,7 +247,12 @@ adminRouter.post("/sessions", async (req, res) => {
     res.status(400).json({ error: parsed.error.issues[0]?.message });
     return;
   }
-  const { themeId, startsAt, endsAt, repeatWeeks } = parsed.data;
+  const { themeId, startsAt, endsAt, repeatWeeks, minAge, maxAge } = parsed.data;
+  const bandProblem = ageBandProblem({ minAge, maxAge });
+  if (bandProblem) {
+    res.status(400).json({ error: bandProblem });
+    return;
+  }
   if (startsAt.getTime() < Date.now() - MINUTE) {
     res.status(400).json({ error: "Start time is in the past" });
     return;
@@ -260,7 +272,7 @@ adminRouter.post("/sessions", async (req, res) => {
       return;
     }
   }
-  const created = await prisma.$transaction(times.map((t) => prisma.session.create({ data: { themeId, ...t } })));
+  const created = await prisma.$transaction(times.map((t) => prisma.session.create({ data: { themeId, minAge, maxAge, ...t } })));
   clearSessionCache();
   res.status(201).json(created);
 });
@@ -300,6 +312,17 @@ adminRouter.patch("/sessions/:id", async (req, res) => {
     res.status(400).json({ error: "End time is in the past" });
     return;
   }
+  const minAge = edit.minAge === undefined ? current.minAge : edit.minAge;
+  const maxAge = edit.maxAge === undefined ? current.maxAge : edit.maxAge;
+  if (status === "LIVE" && (minAge !== current.minAge || maxAge !== current.maxAge)) {
+    res.status(409).json({ error: "This session is live, so its ages can't change" });
+    return;
+  }
+  const bandProblem = ageBandProblem({ minAge, maxAge });
+  if (bandProblem) {
+    res.status(400).json({ error: bandProblem });
+    return;
+  }
   if (edit.themeId && !(await prisma.theme.findUnique({ where: { id: edit.themeId } }))) {
     res.status(400).json({ error: "Choose a theme" });
     return;
@@ -309,7 +332,7 @@ adminRouter.patch("/sessions/:id", async (req, res) => {
     res.status(400).json({ error: problem });
     return;
   }
-  const updated = await prisma.session.update({ where: { id: current.id }, data: { themeId: edit.themeId, startsAt, endsAt } });
+  const updated = await prisma.session.update({ where: { id: current.id }, data: { themeId: edit.themeId, startsAt, endsAt, minAge, maxAge } });
   clearSessionCache();
   res.json(updated);
 });

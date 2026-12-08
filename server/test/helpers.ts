@@ -63,9 +63,9 @@ export async function makeTheme() {
 }
 
 /** A session that is live now and runs for `minutes`. */
-export async function liveSession(minutes = 10) {
+export async function liveSession(minutes = 10, ages: { minAge?: number; maxAge?: number } = {}) {
   const theme = await makeTheme();
-  const s = await prisma.session.create({ data: { themeId: theme.id, startsAt: new Date(Date.now() - 1000), endsAt: new Date(Date.now() + minutes * 60_000) } });
+  const s = await prisma.session.create({ data: { themeId: theme.id, startsAt: new Date(Date.now() - 1000), endsAt: new Date(Date.now() + minutes * 60_000), ...ages } });
   clearSessionCache();
   return s;
 }

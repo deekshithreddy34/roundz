@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { useSessionTheme } from "../theme";
+import { ageBandLabel, sessionFor } from "../ages";
 import { SignIn } from "./SignIn";
 import { ProfileForm } from "./ProfileForm";
 import { PhotoManager } from "./PhotoManager";
@@ -76,7 +77,10 @@ export function JoinCard() {
   const { me, loading, logout, refresh } = useAuth();
   const { next } = useSessionTheme();
   const [error, setError] = useState<string | null>(null);
-  const when = next?.session ? formatSession(next.session.startsAt) : null;
+  // Sessions can have an age range, so this is the next one this member can actually join.
+  const mine = sessionFor(next, me?.age);
+  const when = mine ? formatSession(mine.startsAt) : null;
+  const band = mine ? ageBandLabel(mine) : null;
 
   async function resubmit() {
     setError(null);
@@ -194,7 +198,7 @@ export function JoinCard() {
       </div>
     );
   } else if (me.status === "APPROVED") {
-    const s = next?.session;
+    const s = mine;
     const live = s && Date.now() >= new Date(s.startsAt).getTime() && Date.now() < new Date(s.endsAt).getTime();
     body = (
       <div className="space-y-6">
@@ -227,14 +231,15 @@ export function JoinCard() {
             </>
           ) : s ? (
             <>
-              <p className="flex items-center gap-2 text-sm font-semibold">
+              <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
                 <Calendar className="size-4 text-accent" /> {when}
+                {band && <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-muted">{band}</span>}
               </p>
               <Countdown startsAt={s.startsAt} endsAt={s.endsAt} />
             </>
           ) : (
             <p className="flex items-center gap-2 text-sm text-muted">
-              <Clock className="size-4" /> The next session will be announced soon.
+              <Clock className="size-4" /> The next session for your age group will be announced soon.
             </p>
           )}
         </div>

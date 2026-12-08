@@ -9,6 +9,7 @@ import { COOKIE, isReadyMember, readCookie, verifyToken } from "../auth.js";
 import { k } from "./keys.js";
 import { INTRO_MAX_CHARS, RECONNECT_GRACE_MS } from "./config.js";
 import { currentSession, isLive } from "./sessions.js";
+import { ageBandLabel, ageOn, fitsAgeBand } from "../identity.js";
 import { isBlockedBetween } from "../safety.js";
 import { allowedOrigins } from "../origins.js";
 import {
@@ -146,6 +147,10 @@ export function attachSockets(httpServer: HttpServer) {
       handle(socket, z.object({}), async (_d, u, n) => {
         const session = await currentSession();
         if (!session || !isLive(session)) throw new Error("The session isn't open right now");
+        const { birthDate } = await prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { birthDate: true } });
+        if (!birthDate || !fitsAgeBand(ageOn(birthDate), session)) {
+          throw new Error(`This session is for ${ageBandLabel(session)!.toLowerCase()}`);
+        }
         await joinRoom(session, u, n);
       }),
     );

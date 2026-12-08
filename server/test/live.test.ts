@@ -86,6 +86,27 @@ describe("connecting", () => {
   });
 });
 
+describe("age-banded sessions", () => {
+  /** A date of birth that makes someone `age` today. */
+  const bornAgo = (age: number) => new Date(Date.UTC(new Date().getUTCFullYear() - age, 0, 1));
+
+  it("only seats people whose age is in the session's range", async () => {
+    await liveSession(10, { minAge: 18, maxAge: 25 });
+    const young = await join(await makeUser({ birthDate: bornAgo(22) }));
+    await sit(young);
+    const older = await join(await makeMan({ birthDate: bornAgo(31) }));
+    expect(await emit(older, "room:join")).toEqual({ ok: false, error: "This session is for ages 18–25" });
+    expect(older.last()?.room).toBeNull();
+  });
+
+  it("has no upper limit when only a youngest age is set", async () => {
+    await liveSession(10, { minAge: 30 });
+    await sit(await join(await makeUser({ birthDate: bornAgo(64) })));
+    const c = await join(await makeMan({ birthDate: bornAgo(29) }));
+    expect(await emit(c, "room:join")).toEqual({ ok: false, error: "This session is for ages 30+" });
+  });
+});
+
 describe("taking a seat and pairing", () => {
   it("seats you and waits until someone who fits arrives", async () => {
     await liveSession();

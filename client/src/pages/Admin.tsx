@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { ageBandLabel } from "../ages";
 import { Link } from "react-router";
 import { api, placeLead, type Gender, type InterestedIn, type Photo, type Status, type Theme } from "../api";
 import { useAuth } from "../auth";
@@ -25,7 +26,7 @@ type Member = {
   photos: Photo[];
 };
 type Stats = Record<"signedUp" | "approved" | "pending", Record<Gender, number>>;
-type SessionRow = { id: string; themeId: string; startsAt: string; endsAt: string; theme: { name: string }; rounds: number; status: "UPCOMING" | "LIVE" | "ENDED" };
+type SessionRow = { id: string; themeId: string; startsAt: string; endsAt: string; theme: { name: string }; rounds: number; status: "UPCOMING" | "LIVE" | "ENDED"; minAge: number | null; maxAge: number | null };
 
 const genderLabel: Record<Gender, string> = { MAN: "Man", WOMAN: "Woman", NON_BINARY: "Non-binary" };
 const genderPlural: Record<Gender, string> = { MAN: "Men", WOMAN: "Women", NON_BINARY: "Non-binary" };
@@ -380,6 +381,9 @@ function Sessions({ themes }: { themes: Theme[] }) {
   const [startsAt, setStartsAt] = useState("");
   const [minutes, setMinutes] = useState(60);
   const [repeatWeeks, setRepeatWeeks] = useState(1);
+  // Age range: blank means no limit on that side.
+  const [minAge, setMinAge] = useState("");
+  const [maxAge, setMaxAge] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -395,6 +399,8 @@ function Sessions({ themes }: { themes: Theme[] }) {
     setStartsAt(toLocalInput(new Date(s.startsAt)));
     setMinutes(Math.round((new Date(s.endsAt).getTime() - new Date(s.startsAt).getTime()) / 60000));
     setRepeatWeeks(1);
+    setMinAge(s.minAge?.toString() ?? "");
+    setMaxAge(s.maxAge?.toString() ?? "");
     setError(null);
     setNotice(null);
   }
@@ -405,6 +411,8 @@ function Sessions({ themes }: { themes: Theme[] }) {
     setStartsAt("");
     setMinutes(60);
     setRepeatWeeks(1);
+    setMinAge("");
+    setMaxAge("");
   }
 
   async function save(e: React.FormEvent) {
@@ -415,16 +423,17 @@ function Sessions({ themes }: { themes: Theme[] }) {
     try {
       const start = editing?.status === "LIVE" ? new Date(editing.startsAt) : new Date(startsAt);
       const end = new Date(start.getTime() + minutes * 60000);
+      const ages = { minAge: minAge.trim() ? Number(minAge) : null, maxAge: maxAge.trim() ? Number(maxAge) : null };
       if (editing) {
         await api(`/admin/sessions/${editing.id}`, {
           method: "PATCH",
-          body: { themeId, ...(editing.status === "LIVE" ? {} : { startsAt: start.toISOString() }), endsAt: end.toISOString() },
+          body: { themeId, ...(editing.status === "LIVE" ? {} : { startsAt: start.toISOString(), ...ages }), endsAt: end.toISOString() },
         });
         setNotice("Session updated.");
       } else {
         const created = await api<SessionRow[]>("/admin/sessions", {
           method: "POST",
-          body: { themeId, startsAt: start.toISOString(), endsAt: end.toISOString(), repeatWeeks },
+          body: { themeId, startsAt: start.toISOString(), endsAt: end.toISOString(), repeatWeeks, ...ages },
         });
         setNotice(created.length > 1 ? `${created.length} weekly sessions scheduled.` : "Session scheduled.");
       }
@@ -462,6 +471,7 @@ function Sessions({ themes }: { themes: Theme[] }) {
         <p className="flex flex-wrap items-center gap-2 font-semibold">
           {new Date(s.startsAt).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
           <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${sessionTone[s.status]}`}>{sessionLabel[s.status]}</span>
+          <span className="rounded-full border border-line px-2 py-0.5 text-[11px] font-bold text-muted">{ageBandLabel(s) ?? "All ages"}</span>
         </p>
         <p className="text-sm text-muted">
           until {new Date(s.endsAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} · {s.theme.name}
@@ -528,6 +538,17 @@ function Sessions({ themes }: { themes: Theme[] }) {
           <span>Length (minutes)</span>
           <input type="number" min={10} max={240} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} className="field font-normal" />
         </label>
+        <fieldset className="space-y-1.5 text-sm font-semibold" disabled={live}>
+          <legend className="mb-1.5">Ages (optional)</legend>
+          <div className="flex items-center gap-2">
+            <input type="number" min={18} max={100} inputMode="numeric" value={minAge} onChange={(e) => setMinAge(e.target.value)} placeholder="18" aria-label="Youngest age" className="field font-normal disabled:opacity-60" />
+            <span className="font-normal text-muted">to</span>
+            <input type="number" min={18} max={100} inputMode="numeric" value={maxAge} onChange={(e) => setMaxAge(e.target.value)} placeholder="any" aria-label="Oldest age" className="field font-normal disabled:opacity-60" />
+          </div>
+          <span className="block text-xs font-normal text-muted">
+            {live ? "It's live, so the ages can't change." : "Only members in this range can take a seat. Leave both blank for everyone."}
+          </span>
+        </fieldset>
         {!editing && (
           <label className="block space-y-1.5 text-sm font-semibold">
             <span>Repeat weekly</span>

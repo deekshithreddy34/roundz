@@ -97,8 +97,13 @@ export type Theme = {
   copy: { tagline?: string };
 };
 
+export type SessionBrief = { id: string; startsAt: string; endsAt: string; minAge: number | null; maxAge: number | null };
+
 export type NextSession = {
-  session: { id: string; startsAt: string; endsAt: string } | null;
+  /** The very next session, whoever it's for. Its theme dresses the site. */
+  session: SessionBrief | null;
+  /** The next few sessions, soonest first. Older servers don't send it. */
+  upcoming?: SessionBrief[];
   theme: Theme;
 };
 

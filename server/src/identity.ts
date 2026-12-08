@@ -66,3 +66,28 @@ export function birthDateProblem(birthDate: Date, today = new Date()): string | 
 
 /** A date of birth as "YYYY-MM-DD". */
 export const formatBirthDate = (d: Date) => d.toISOString().slice(0, 10);
+
+/* ----- age-banded sessions ----- */
+
+type Band = { minAge: number | null; maxAge: number | null };
+
+/** "Ages 18–25", "Ages 30+", "Ages 18–25"… or null when a session is open to everyone. */
+export function ageBandLabel({ minAge, maxAge }: Band): string | null {
+  if (minAge == null && maxAge == null) return null;
+  if (maxAge == null) return `Ages ${minAge}+`;
+  return `Ages ${minAge ?? MIN_AGE}–${maxAge}`;
+}
+
+/** Whether someone of this age may join a session with this range. */
+export function fitsAgeBand(age: number, { minAge, maxAge }: Band): boolean {
+  return (minAge == null || age >= minAge) && (maxAge == null || age <= maxAge);
+}
+
+/** Why an age range can't be used for a session, or null if it's fine. */
+export function ageBandProblem({ minAge, maxAge }: Band): string | null {
+  for (const v of [minAge, maxAge]) {
+    if (v != null && (v < MIN_AGE || v > MAX_AGE)) return `Ages must be between ${MIN_AGE} and ${MAX_AGE}`;
+  }
+  if (minAge != null && maxAge != null && minAge > maxAge) return "The youngest age can't be above the oldest";
+  return null;
+}
