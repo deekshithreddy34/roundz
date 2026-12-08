@@ -10,7 +10,7 @@ import { Envelope, Postmark, Stamp, WaxSeal } from "./Stationery";
 import { Reveal, ease } from "./motion";
 
 const steps = [
-  { title: "Meet", body: "You're paired with someone at the table. You see their first name and three photos. Nothing else." },
+  { title: "Meet", body: "You're paired with someone at the table. You see their first name, age and three photos. Nothing else." },
   { title: "Write", body: "Sixty seconds to write them a letter. A line or a paragraph, in your own words." },
   { title: "Open", body: "Both letters are sealed until you've both written, then they open at the same moment. Nobody writes to impress the other's." },
   { title: "Decide", body: "Thirty seconds to answer. Only you know what you said." },

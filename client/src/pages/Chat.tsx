@@ -10,7 +10,7 @@ import { getSocket, send } from "../socket";
 import { AnimatePresence, motion } from "motion/react";
 
 type Message = { id: string; matchId: string; senderId: string; body: string; createdAt: string };
-type Partner = { id: string; firstName: string | null; bio: string | null; photos: string[] };
+type Partner = { id: string; firstName: string | null; username: string | null; age: number | null; bio: string | null; photos: string[] };
 
 const icebreakers = ["What made you laugh today?", "Best thing you've eaten this week?", "Your letter made me smile.", "Coffee, tea or chaos?"];
 
@@ -88,7 +88,11 @@ export default function Chat() {
           </Link>
           {partner && <Avatar name={name} src={partner.photos[0]} size="size-11" />}
           <div className="leading-tight">
-            <p className="hand text-3xl leading-none">{name}</p>
+            <p className="hand text-3xl leading-none">
+              {name}
+              {partner?.age != null && <span className="text-2xl text-muted">, {partner.age}</span>}
+            </p>
+            {partner?.username && <p className="font-mono text-[11px] text-muted">@{partner.username}</p>}
             <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
               <span className="size-2 rounded-full bg-like" /> Sealed in a round
             </p>

@@ -51,6 +51,7 @@ export default function Profile() {
         <div className="mb-8 space-y-1">
           <p className="eyebrow">Your profile</p>
           <h1 className="font-display text-5xl tracking-tight">{name}</h1>
+          {me.username && <p className="font-mono text-sm text-muted">@{me.username}</p>}
         </div>
 
         <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
@@ -59,7 +60,7 @@ export default function Profile() {
             <p className="text-sm font-bold text-muted">How your round partner sees you</p>
             <div className="card p-2 shadow-[var(--shadow-lift)]">
               {me.photos.length > 0 ? (
-                <PhotoGallery photos={me.photos.map((p) => p.url)} name={name} bio={me.bio} place={me.place}>
+                <PhotoGallery photos={me.photos.map((p) => p.url)} name={name} age={me.age} bio={me.bio} place={me.place}>
                   <p className="mt-1 text-sm text-white/85">Tap the sides to flip through</p>
                 </PhotoGallery>
               ) : (

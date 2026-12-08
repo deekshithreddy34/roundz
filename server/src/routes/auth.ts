@@ -4,7 +4,8 @@ import { OAuth2Client } from "google-auth-library";
 import { z } from "zod";
 import { placeKeyOf } from "../nearby.js";
 import { prisma } from "../db.js";
-import { adminEmails, clearSessionCookie, requireUser, setSessionCookie, signMediaToken, signSocketToken, signToken } from "../auth.js";
+import { ageOn, birthDateProblem, formatBirthDate, normalizeUsername, parseBirthDate, usernameProblem } from "../identity.js";
+import { adminEmails, clearSessionCookie, isProfileComplete, requireUser, setSessionCookie, signMediaToken, signSocketToken, signToken } from "../auth.js";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import type { Response } from "express";
 import { deleteAccount } from "../account.js";
@@ -168,13 +169,16 @@ authRouter.get("/me", requireUser, async (_req, res) => {
     email: u.email,
     avatarUrl: u.avatarUrl,
     firstName: u.firstName,
+    username: u.username,
+    birthDate: u.birthDate ? formatBirthDate(u.birthDate) : null,
+    age: u.birthDate ? ageOn(u.birthDate) : null,
     bio: u.bio,
     place: u.placeKind && u.placeName ? { kind: u.placeKind, name: u.placeName } : null,
     // Only whether it's saved and when; the coordinates themselves aren't needed by the page.
     locationAt: u.lat != null ? u.locationAt : null,
     gender: u.gender,
     interestedIn: u.interestedIn,
-    profileComplete: Boolean(u.adultConfirmedAt && u.gender && u.interestedIn && u.firstName),
+    profileComplete: isProfileComplete(u),
     status: u.status,
     isAdmin: adminEmails().includes(u.email),
   });
@@ -184,8 +188,9 @@ const profileSchema = z.object({
   firstName: z.string().trim().min(1, "Enter your first name").max(40),
   gender: z.enum(["MAN", "WOMAN", "NON_BINARY"], { errorMap: () => ({ message: "Choose your gender" }) }),
   interestedIn: z.enum(["MEN", "WOMEN", "EVERYONE"], { errorMap: () => ({ message: "Choose who you'd like to meet" }) }),
+  username: z.string({ required_error: "Choose a username" }).transform(normalizeUsername),
+  birthDate: z.string({ required_error: "Enter your date of birth" }).trim().min(1, "Enter your date of birth"),
   bio: z.string().trim().max(300, "Keep your bio under 300 characters").optional(),
-  confirmAdult: z.literal(true, { errorMap: () => ({ message: "You must be 18 or older" }) }),
 });
 
 authRouter.put("/me/profile", requireUser, async (req, res) => {
@@ -194,13 +199,54 @@ authRouter.put("/me/profile", requireUser, async (req, res) => {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid input" });
     return;
   }
-  const { firstName, gender, interestedIn, bio } = parsed.data;
-  await prisma.user.update({
-    where: { id: res.locals.user.id },
-    data: { firstName, gender, interestedIn, ...(bio !== undefined ? { bio: bio || null } : {}), adultConfirmedAt: res.locals.user.adultConfirmedAt ?? new Date() },
-  });
+  const { firstName, gender, interestedIn, bio, username } = parsed.data;
+  const nameProblem = usernameProblem(username);
+  if (nameProblem) {
+    res.status(400).json({ error: nameProblem });
+    return;
+  }
+  const birthDate = parseBirthDate(parsed.data.birthDate);
+  const dobProblem = birthDate ? birthDateProblem(birthDate) : "Enter a real date of birth";
+  if (!birthDate || dobProblem) {
+    res.status(400).json({ error: dobProblem });
+    return;
+  }
+  try {
+    await prisma.user.update({
+      where: { id: res.locals.user.id },
+      data: {
+        firstName, username, birthDate, gender, interestedIn,
+        ...(bio !== undefined ? { bio: bio || null } : {}),
+        adultConfirmedAt: res.locals.user.adultConfirmedAt ?? new Date(),
+      },
+    });
+  } catch (err) {
+    if (isUniqueClash(err)) {
+      res.status(409).json({ error: "That username is taken" });
+      return;
+    }
+    throw err;
+  }
   res.json({ ok: true });
 });
+
+/** Live check while someone types a username. */
+authRouter.get("/me/username-check", requireUser, async (req, res) => {
+  const name = normalizeUsername(String(req.query.name ?? ""));
+  const problem = usernameProblem(name);
+  if (problem) {
+    res.json({ username: name, available: false, error: problem });
+    return;
+  }
+  const owner = await prisma.user.findUnique({ where: { username: name }, select: { id: true } });
+  const available = !owner || owner.id === res.locals.user.id;
+  res.json({ username: name, available, error: available ? null : "That username is taken" });
+});
+
+/** Prisma's "unique constraint failed" error. */
+function isUniqueClash(err: unknown) {
+  return typeof err === "object" && err !== null && (err as { code?: string }).code === "P2002";
+}
 
 const bioSchema = z.object({ bio: z.string().trim().max(300, "Keep your bio under 300 characters") });
 

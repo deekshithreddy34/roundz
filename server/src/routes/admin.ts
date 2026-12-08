@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { ageOn } from "../identity.js";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { requireAdmin, requireUser } from "../auth.js";
@@ -23,14 +24,18 @@ adminRouter.get("/members", async (req, res) => {
       ...(status.success && status.data ? { status: status.data } : {}),
     },
     select: {
-      id: true, email: true, firstName: true, bio: true, placeKind: true, placeName: true, gender: true, interestedIn: true,
+      id: true, email: true, firstName: true, username: true, birthDate: true, bio: true, placeKind: true, placeName: true, gender: true, interestedIn: true,
       status: true, reviewNote: true, createdAt: true,
       photos: { orderBy: { position: "asc" }, select: { id: true } },
     },
     orderBy: { createdAt: "desc" },
     take: 500,
   });
-  const rows = members.map(({ photos, ...m }) => ({ ...m, photos: photos.map((p) => ({ id: p.id, url: photoUrl(p.id) })) }));
+  const rows = members.map(({ photos, birthDate, ...m }) => ({
+    ...m,
+    age: birthDate ? ageOn(birthDate) : null,
+    photos: photos.map((p) => ({ id: p.id, url: photoUrl(p.id) })),
+  }));
   // A request only reaches review once it has all 3 photos.
   res.json(status.success && status.data === "PENDING" ? rows.filter((m) => m.photos.length >= REQUIRED_PHOTOS) : rows);
 });

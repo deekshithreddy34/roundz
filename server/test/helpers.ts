@@ -14,7 +14,7 @@ export const http = () => request(app);
 let n = 0;
 type UserOpts = Partial<{
   email: string; firstName: string; gender: Gender; interestedIn: InterestedIn; status: MemberStatus;
-  photos: number; bio: string; placeKey: string; placeName: string; lat: number; lng: number; complete: boolean;
+  photos: number; bio: string; placeKey: string; placeName: string; lat: number; lng: number; complete: boolean; username: string; birthDate: Date;
 }>;
 
 /** A member. Defaults: approved woman who likes men, complete profile, 3 photos. */
@@ -29,6 +29,8 @@ export async function makeUser(o: UserOpts = {}) {
       firstName: complete ? (o.firstName ?? `User${n}`) : null,
       gender: complete ? (o.gender ?? "WOMAN") : null,
       interestedIn: complete ? (o.interestedIn ?? "MEN") : null,
+      username: complete ? (o.username ?? `user${n}_${randomUUID().slice(0, 6)}`) : null,
+      birthDate: complete ? (o.birthDate ?? new Date("2000-01-15")) : null,
       adultConfirmedAt: complete ? new Date() : null,
       status: o.status ?? "APPROVED",
       bio: o.bio,

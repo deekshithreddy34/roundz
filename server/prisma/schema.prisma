@@ -36,6 +36,10 @@ model User {
   email        String        @unique
   avatarUrl    String?
   firstName    String?
+  /// Unique @handle the member picks, stored lower-case (see src/identity.ts).
+  username     String?       @unique
+  /// Date of birth. Required to join; the 18+ rule and the age shown come from it.
+  birthDate    DateTime?     @db.Date
   /// A few lines about themselves, shown with their photos.
   bio          String?
   /// Where they spend their days: a college, a workplace or a spot they hang out.

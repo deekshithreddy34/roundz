@@ -8,19 +8,29 @@ import { computeState } from "../live/engine.js";
 import { currentSession } from "../live/sessions.js";
 import { blockedIds, isBlockedBetween } from "../safety.js";
 import { photoUrl } from "../photos/service.js";
+import { ageOn } from "../identity.js";
 
 export const memberRouter = Router();
 
 const partnerSelect = {
   id: true,
   firstName: true,
+  username: true,
+  birthDate: true,
   bio: true,
   photos: { orderBy: { position: "asc" as const }, select: { id: true } },
 };
 
 /** Matched people can see each other's photos. */
-function toPartner(u: { id: string; firstName: string | null; bio: string | null; photos: { id: string }[] }) {
-  return { id: u.id, firstName: u.firstName, bio: u.bio, photos: u.photos.map((p) => photoUrl(p.id)) };
+function toPartner(u: { id: string; firstName: string | null; username: string | null; birthDate: Date | null; bio: string | null; photos: { id: string }[] }) {
+  return {
+    id: u.id,
+    firstName: u.firstName,
+    username: u.username,
+    age: u.birthDate ? ageOn(u.birthDate) : null,
+    bio: u.bio,
+    photos: u.photos.map((p) => photoUrl(p.id)),
+  };
 }
 
 memberRouter.use(requireUser, requireMember);

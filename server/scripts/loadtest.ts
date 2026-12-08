@@ -67,6 +67,7 @@ async function ensureUsers(level: number) {
     return {
       email, googleId: `load:${email}`, firstName: `${man ? "M" : "W"}${i}`,
       gender: man ? ("MAN" as const) : ("WOMAN" as const), interestedIn: man ? ("WOMEN" as const) : ("MEN" as const),
+      username: `load${level}_${i}`, birthDate: new Date("2000-01-01"),
       adultConfirmedAt: new Date(), status: "APPROVED" as const,
     };
   });

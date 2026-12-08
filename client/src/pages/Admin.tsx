@@ -12,6 +12,8 @@ type Member = {
   id: string;
   email: string;
   firstName: string;
+  username: string | null;
+  age: number | null;
   bio: string | null;
   placeKind: "COLLEGE" | "WORK" | "HANGOUT" | null;
   placeName: string | null;
@@ -190,7 +192,11 @@ function MemberCard({ m, onDone }: { m: Member; onDone: () => void }) {
       </div>
       <div className="flex items-start justify-between gap-3 px-2">
         <div>
-          <p className="font-display text-2xl">{m.firstName}</p>
+          <p className="font-display text-2xl">
+            {m.firstName}
+            {m.age != null && <span className="text-muted">, {m.age}</span>}
+          </p>
+          {m.username && <p className="font-mono text-xs text-muted">@{m.username}</p>}
           <p className="text-sm text-muted">
             {genderLabel[m.gender]} · wants to meet {interestLabel[m.interestedIn]}
           </p>
