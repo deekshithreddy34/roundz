@@ -11,7 +11,15 @@ const APPLE_CLIENT_ID = import.meta.env.VITE_APPLE_CLIENT_ID as string | undefin
 let ready: Promise<void> | null = null;
 function init() {
   ready ??= SocialLogin.initialize({
-    google: { webClientId: WEB_CLIENT_ID, iOSClientId: IOS_CLIENT_ID, iOSServerClientId: WEB_CLIENT_ID, mode: "online" },
+    google: {
+      webClientId: WEB_CLIENT_ID,
+      iOSClientId: IOS_CLIENT_ID,
+      iOSServerClientId: WEB_CLIENT_ID,
+      mode: "online",
+      // We only need the sign-in itself (the ID token), not access to Google APIs. Skipping that extra
+      // step avoids a known hang on Android.
+      skipAuthOnlyAuthorizationAfterSignIn: true,
+    },
     apple: platform() === "ios" ? { clientId: APPLE_CLIENT_ID } : undefined,
   });
   return ready;
@@ -37,7 +45,9 @@ export function NativeSignIn() {
       await init();
       let token: string;
       if (provider === "google") {
-        const res = await SocialLogin.login({ provider: "google", options: { scopes: ["email", "profile"] } });
+        // Android always includes email and profile, and rejects a scopes list unless the app's
+        // MainActivity is modified for it. iPhone needs them asked for.
+        const res = await SocialLogin.login({ provider: "google", options: platform() === "ios" ? { scopes: ["email", "profile"] } : {} });
         const idToken = "idToken" in res.result ? res.result.idToken : null;
         if (!idToken) throw new Error("Google didn't return a sign-in. Try again.");
         token = (await api<{ token: string }>("/auth/google", { method: "POST", body: { credential: idToken, app: true } })).token;
@@ -56,8 +66,10 @@ export function NativeSignIn() {
       await refresh();
     } catch (e) {
       const msg = (e as Error)?.message ?? "";
-      // Closing the sign-in sheet isn't an error worth showing.
-      if (!/cancel/i.test(msg)) setError(msg || "Sign-in failed. Try again.");
+      // Closing the sign-in sheet isn't an error worth showing. But Google also reports some setup
+      // problems as "cancelled" with a code like [16] or [28444]; show those, they explain what's wrong.
+      const userClosed = /cancel/i.test(msg) && !/\[\d+\]/.test(msg);
+      if (!userClosed) setError(msg || "Sign-in failed. Try again.");
     } finally {
       setBusy(null);
     }
