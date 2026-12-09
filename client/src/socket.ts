@@ -89,12 +89,16 @@ export function useRoom() {
       setConnected(true);
       setConnError(null);
     };
+    // Someone sat down or left your table: only the head count changes.
+    const onCount = ({ roomId, memberCount }: { roomId: string; memberCount: number }) =>
+      setState((prev) => (prev?.room?.id === roomId ? { ...prev, room: { ...prev.room, memberCount } } : prev));
     const onDisconnect = () => setConnected(false);
     const onError = (e: Error) =>
       setConnError(e.message === "not_allowed" ? "Only approved members can join rooms." : "Connection lost. Reconnecting…");
 
     s.on("state", onState);
     s.on("round:ended", setResult);
+    s.on("room:count", onCount);
     s.on("connect", onConnect);
     s.on("disconnect", onDisconnect);
     s.on("connect_error", onError);
@@ -102,6 +106,7 @@ export function useRoom() {
     return () => {
       s.off("state", onState);
       s.off("round:ended", setResult);
+      s.off("room:count", onCount);
       s.off("connect", onConnect);
       s.off("disconnect", onDisconnect);
       s.off("connect_error", onError);

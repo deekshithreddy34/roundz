@@ -17,6 +17,9 @@ services:
       - key: NODE_ENV
         value: production
       # Postgres connection string (e.g. from Neon). Paste it in Render's settings.
+      # Use Neon's pooled connection string and add connection_limit=20 to the end
+      # (…?sslmode=require&connection_limit=20). Prisma's default pool is tiny on a small server,
+      # and with many people live at once everything queues for a connection.
       - key: DATABASE_URL
         sync: false
       - key: REDIS_URL
