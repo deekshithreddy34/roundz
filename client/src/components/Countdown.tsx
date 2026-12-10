@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useNow } from "../clock";
 import { RollingNumber } from "./motion";
 
 function parts(ms: number) {
@@ -8,11 +8,7 @@ function parts(ms: number) {
 
 /** Big flip-clock style countdown to a session, or a "Live now" badge while it runs. */
 export function Countdown({ startsAt, endsAt, size = "md" }: { startsAt: string; endsAt: string; size?: "md" | "lg" }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, []);
+  const now = useNow(1000);
 
   const start = new Date(startsAt).getTime();
   const end = new Date(endsAt).getTime();

@@ -293,6 +293,13 @@ describe("scheduling sessions", () => {
 });
 
 describe("public pages", () => {
+  it("sends the server's clock with the schedule, so the site can correct a wrong device clock", async () => {
+    const before = Date.now();
+    const { body } = await http().get("/api/sessions/next");
+    expect(body.serverNow).toBeGreaterThanOrEqual(before);
+    expect(body.serverNow).toBeLessThanOrEqual(Date.now());
+  });
+
   it("shows the next session with its theme, or the default theme", async () => {
     expect((await http().get("/api/sessions/next")).body.session).toBeNull();
     const theme = await makeTheme();

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { api, type NextSession, type Theme } from "./api";
+import { syncClock } from "./clock";
 
 const loadedFonts = new Set<string>();
 
@@ -63,7 +64,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [preview, setPreview] = useState<Theme | null>(null);
 
   useEffect(() => {
-    api<NextSession>("/sessions/next").then(setNext).catch(() => {});
+    const sentAt = Date.now();
+    api<NextSession>("/sessions/next")
+      .then((n) => {
+        if (n.serverNow) syncClock(n.serverNow, sentAt);
+        setNext(n);
+      })
+      .catch(() => {});
   }, []);
 
   const theme = preview ?? (useBuiltInLook ? null : next?.theme) ?? null;

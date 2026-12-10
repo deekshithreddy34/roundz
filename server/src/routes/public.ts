@@ -19,6 +19,8 @@ publicRouter.get("/sessions/next", async (_req, res) => {
   const brief = (s: (typeof sessions)[number]) => ({ id: s.id, startsAt: s.startsAt, endsAt: s.endsAt, minAge: s.minAge, maxAge: s.maxAge });
   const first = sessions[0];
   res.json({
+    // Lets the site correct for a phone or laptop whose clock is off.
+    serverNow: Date.now(),
     session: first ? brief(first) : null,
     upcoming: sessions.map(brief),
     theme: first?.theme ?? defaultTheme,

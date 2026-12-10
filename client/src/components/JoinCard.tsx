@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { useSessionTheme } from "../theme";
+import { useNow } from "../clock";
 import { ageBandLabel, sessionFor } from "../ages";
 import { SignIn } from "./SignIn";
 import { ProfileForm } from "./ProfileForm";
@@ -77,6 +78,8 @@ export function JoinCard() {
   const { me, loading, logout, refresh } = useAuth();
   const { next } = useSessionTheme();
   const [error, setError] = useState<string | null>(null);
+  // Ticks, so the seat button opens the moment the session starts (by the server's clock).
+  const now = useNow(1000);
   // Sessions can have an age range, so this is the next one this member can actually join.
   const mine = sessionFor(next, me?.age);
   const when = mine ? formatSession(mine.startsAt) : null;
@@ -199,7 +202,7 @@ export function JoinCard() {
     );
   } else if (me.status === "APPROVED") {
     const s = mine;
-    const live = s && Date.now() >= new Date(s.startsAt).getTime() && Date.now() < new Date(s.endsAt).getTime();
+    const live = s && now >= new Date(s.startsAt).getTime() && now < new Date(s.endsAt).getTime();
     body = (
       <div className="space-y-6">
         <div className="flex items-center gap-8">
