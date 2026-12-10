@@ -13,7 +13,7 @@ import { ageBandLabel, ageOn, fitsAgeBand, normalizeUsername, usernameProblem } 
 import { isBlockedBetween } from "../safety.js";
 import { allowedOrigins } from "../origins.js";
 import {
-  applyBlock, computeState, expireRound, joinRoom, leaveRoom, newNotify, submitIntro, vote,
+  applyBlock, computeState, expireRound, joinRoom, leaveRoom, newNotify, pairRoom, pairWaiting, RoomBusyError, submitIntro, vote,
   type Notify, type Profile,
 } from "./engine.js";
 
@@ -120,6 +120,16 @@ export function attachSockets(httpServer: HttpServer) {
     sweepingPresence = false;
   }, 5_000);
 
+  /* Safety net: pairs people at any table where pairing was skipped because the table was busy. */
+  let sweepingPairs = false;
+  setInterval(async () => {
+    if (sweepingPairs) return;
+    sweepingPairs = true;
+    const session = await currentSession().catch(() => null);
+    if (session && isLive(session)) await run((n) => pairWaiting(session, n)).catch(console.error);
+    sweepingPairs = false;
+  }, 5_000);
+
   /** Wraps a handler: runs it, answers the client's ack, and never crashes the socket. */
   function handle<T>(socket: Socket, schema: z.ZodType<T>, fn: (data: T, user: Profile, n: Notify) => Promise<void | Record<string, unknown>>) {
     return async (raw: unknown, ack?: Ack) => {
@@ -165,6 +175,8 @@ export function attachSockets(httpServer: HttpServer) {
         }
         const seated = await joinRoom(session, u, n, nearId);
         if (!seated) return { waiting: true };
+        // Answer "you're seated" now; pairing follows on its own and sends its own updates.
+        setImmediate(() => void run((pn) => pairRoom(session, seated, pn)).catch(console.error));
       }),
     );
 
@@ -230,7 +242,11 @@ export function attachSockets(httpServer: HttpServer) {
       for (const member of due) {
         if ((await redis.zrem(k.deadlines, member)) !== 1) continue;
         const [roundId, stage] = member.split(":") as [string, RoundStage];
-        await run((n) => expireRound(roundId, stage, n)).catch(console.error);
+        await run((n) => expireRound(roundId, stage, n)).catch(async (err) => {
+          // A busy table: try again in a second rather than leave the round running forever.
+          if (err instanceof RoomBusyError) await redis.zadd(k.deadlines, Date.now() + 1000, member);
+          else console.error(err);
+        });
       }
     } catch (err) {
       console.error(err);

@@ -5,6 +5,7 @@ import { io as connect, type Socket } from "socket.io-client";
 import type { Server } from "socket.io";
 import { createApp } from "../src/app.js";
 import { attachSockets } from "../src/live/socket.js";
+import { expireRound, newNotify } from "../src/live/engine.js";
 import { prisma } from "../src/db.js";
 import { signSocketToken, signToken } from "../src/auth.js";
 import { clearSessionCache } from "../src/live/sessions.js";
@@ -32,7 +33,7 @@ afterEach(() => {
 });
 
 type State = { phase: string; room: { id: string; memberCount: number } | null; round: null | Record<string, any> };
-type Client = { s: Socket; states: State[]; ended: any[]; messages: any[]; changed: number; last: () => State | undefined; error?: string };
+type Client = { s: Socket; states: State[]; ended: any[]; messages: any[]; counts: { roomId: string; memberCount: number }[]; changed: number; last: () => State | undefined; error?: string };
 
 async function join(user: { id: string }, opts: { viaToken?: boolean } = {}): Promise<Client> {
   const s = connect(url, {
@@ -41,11 +42,12 @@ async function join(user: { id: string }, opts: { viaToken?: boolean } = {}): Pr
     ...(opts.viaToken ? { auth: { token: signSocketToken(user.id) } } : { extraHeaders: { cookie: `rz_session=${signToken(user.id)}` } }),
   });
   clients.push(s);
-  const c: Client = { s, states: [], ended: [], messages: [], changed: 0, last: () => c.states.at(-1) };
+  const c: Client = { s, states: [], ended: [], messages: [], counts: [], changed: 0, last: () => c.states.at(-1) };
   s.on("state", (x) => c.states.push(x));
   s.on("round:ended", (x) => c.ended.push(x));
   s.on("chat:message", (x) => c.messages.push(x));
   s.on("matches:changed", () => c.changed++);
+  s.on("room:count", (x) => c.counts.push(x));
   await new Promise<void>((resolve) => {
     s.on("connect", () => resolve());
     s.on("connect_error", (e) => ((c.error = e.message), resolve()));
@@ -224,6 +226,31 @@ describe("taking a seat and pairing", () => {
     expect(tables.size).toBe(2);
   });
 
+  it("seats everyone who arrives at the same moment, with no table over 10 and no 'busy' errors", async () => {
+    await liveSession();
+    const people = [];
+    for (let i = 0; i < 25; i++) people.push(await join(i % 2 ? await makeMan() : await makeUser()));
+    const answers = await Promise.all(people.map((p) => emit(p, "room:join")));
+    expect(answers.every((a) => a.ok)).toBe(true);
+    await until(() => people.every((p) => p.last()?.room), 3000, "everyone seated");
+    const perTable = new Map<string, number>();
+    for (const p of people) perTable.set(p.last()!.room!.id, (perTable.get(p.last()!.room!.id) ?? 0) + 1);
+    expect([...perTable.values()].every((n) => n <= ROOM_SIZE)).toBe(true);
+    expect(perTable.size).toBe(3);
+  });
+
+  it("tells the others at the table the new head count when someone sits down or leaves", async () => {
+    await liveSession();
+    const a = await join(await makeUser());
+    const b = await join(await makeUser());
+    await sit(a);
+    await sit(b);
+    await until(() => a.counts.some((x) => x.memberCount === 2), 3000, "count of 2");
+    expect(a.counts.at(-1)).toEqual({ roomId: a.last()?.room?.id, memberCount: 2 });
+    await emit(b, "room:leave");
+    await until(() => a.counts.at(-1)?.memberCount === 1, 3000, "count back to 1");
+  });
+
   it("pairs someone from the same place before whoever waited longest", async () => {
     await liveSession();
     const far = await join(await makeMan({ firstName: "Far" }));
@@ -327,6 +354,20 @@ describe("a round", () => {
     await until(() => a.ended.length && b.ended.length, 2000, "results");
     expect(a.ended[0]).toMatchObject({ outcome: "MATCH", partnerName: "Raj" });
     expect(a.ended[0].matchId).toBeTruthy();
+    const [userAId, userBId] = [wenU.id, rajU.id].sort();
+    expect(await prisma.match.findUnique({ where: { userAId_userBId: { userAId: userAId!, userBId: userBId! } } })).toBeTruthy();
+  });
+
+  it("ends with the real result when the deadline passes after both voted", async () => {
+    const { a, b, wenU, rajU } = await pairUp();
+    await emit(a, "round:intro", { text: "Hi" });
+    await emit(b, "round:intro", { text: "Hey" });
+    await until(() => a.last()?.round?.stage === "SWIPE", 2000);
+    // Both votes saved, but the round not ended yet: what happens when the table was busy at the second vote.
+    const roundId = a.last()!.round!.id as string;
+    await prisma.round.update({ where: { id: roundId }, data: { voteA: "LIKE", voteB: "LIKE" } });
+    await expireRound(roundId, "SWIPE", newNotify());
+    expect(await prisma.round.findUnique({ where: { id: roundId } })).toMatchObject({ stage: "DONE", outcome: "MATCH" });
     const [userAId, userBId] = [wenU.id, rajU.id].sort();
     expect(await prisma.match.findUnique({ where: { userAId_userBId: { userAId: userAId!, userBId: userBId! } } })).toBeTruthy();
   });
