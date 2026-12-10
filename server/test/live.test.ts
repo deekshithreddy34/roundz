@@ -8,7 +8,7 @@ import { attachSockets } from "../src/live/socket.js";
 import { expireRound, newNotify } from "../src/live/engine.js";
 import { prisma } from "../src/db.js";
 import { signSocketToken, signToken } from "../src/auth.js";
-import { clearSessionCache } from "../src/live/sessions.js";
+import { clearSessionCache, currentSession } from "../src/live/sessions.js";
 import { ROOM_SIZE } from "../src/live/config.js";
 import { as, http, liveSession, makeAdmin, makeMan, makeMatch, makeTheme, makeUser, sleep, until } from "./helpers.js";
 
@@ -86,6 +86,16 @@ describe("connecting", () => {
     const c = await join(u);
     expect(c.last()?.phase).toBe("NOT_STARTED");
     expect(await emit(c, "room:join")).toEqual({ ok: false, error: "The session isn't open right now" });
+  });
+
+  it("never keeps a session lookup that started before the sessions changed", async () => {
+    // A background check is mid-lookup when an admin saves a session and the cache is cleared.
+    const inFlight = currentSession();
+    clearSessionCache();
+    expect(await inFlight).toBeNull();
+    const theme = await makeTheme();
+    const s = await prisma.session.create({ data: { themeId: theme.id, startsAt: new Date(Date.now() - 1000), endsAt: new Date(Date.now() + 3600_000) } });
+    expect((await currentSession())?.id).toBe(s.id);
   });
 });
 

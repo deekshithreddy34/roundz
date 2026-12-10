@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from "motion/react";
 import { Link } from "react-router";
 import { useAuth } from "../auth";
+import { sessionFor } from "../ages";
+import { useSessionTheme } from "../theme";
 import { Countdown } from "../components/Countdown";
 import { NavBar } from "../components/NavBar";
 import { PhotoGallery } from "../components/PhotoGallery";
@@ -532,6 +534,10 @@ export default function Room() {
   const { me, loading } = useAuth();
   const { state, offset, result, clearResult, connected, connError } = useRoom();
   const now = useServerNow(offset);
+  // The schedule comes from a plain request the site has already made, so Tonight can show it
+  // straight away instead of waiting for the live connection.
+  const { next } = useSessionTheme();
+  const scheduled = sessionFor(next, me?.age);
   const [joinError, setJoinError] = useState<string | null>(null);
   // "Someone in mind": the @username typed in, and whether we're waiting for a chair at their table.
   const [near, setNear] = useState("");
@@ -599,8 +605,29 @@ export default function Room() {
   const endsIn = sessionEnd - now;
   const inRoom = s?.room && (s.phase === "WAITING" || s.phase === "ROUND");
 
+  const noSession = (
+    <Panel>
+      <h1 className="font-display text-4xl">No session scheduled</h1>
+      <p className="text-muted">Check back soon. We'll be here.</p>
+    </Panel>
+  );
+  const upcoming = (startsAt: string, endsAt: string) => (
+    <Panel wide>
+      <p className="eyebrow">Almost time</p>
+      <h1 className="font-display text-5xl">Doors open in</h1>
+      <div className="flex justify-center">
+        <Countdown startsAt={startsAt} endsAt={endsAt} size="lg" />
+      </div>
+      <p className="text-muted">Keep this page open. You'll be able to join the moment it starts.</p>
+    </Panel>
+  );
+
   let body;
-  if (connError && !s) {
+  if (!s && next && !scheduled) {
+    body = noSession;
+  } else if (!s && scheduled && new Date(scheduled.startsAt).getTime() > now) {
+    body = upcoming(scheduled.startsAt, scheduled.endsAt);
+  } else if (connError && !s) {
     body = (
       <Panel>
         <p className="text-like">{connError}</p>
@@ -614,23 +641,9 @@ export default function Room() {
       </Panel>
     );
   } else if (s.phase === "NO_SESSION") {
-    body = (
-      <Panel>
-        <h1 className="font-display text-4xl">No session scheduled</h1>
-        <p className="text-muted">Check back soon. We'll be here.</p>
-      </Panel>
-    );
+    body = noSession;
   } else if (s.phase === "NOT_STARTED") {
-    body = (
-      <Panel wide>
-        <p className="eyebrow">Almost time</p>
-        <h1 className="font-display text-5xl">Doors open in</h1>
-        <div className="flex justify-center">
-          <Countdown startsAt={s.session!.startsAt} endsAt={s.session!.endsAt} size="lg" />
-        </div>
-        <p className="text-muted">Keep this page open. You'll be able to join the moment it starts.</p>
-      </Panel>
-    );
+    body = upcoming(s.session!.startsAt, s.session!.endsAt);
   } else if (s.phase === "OUTSIDE" && seeking) {
     body = (
       <Panel>
