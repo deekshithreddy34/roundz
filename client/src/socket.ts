@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import { api } from "./api";
+import { setClockOffset, useNow } from "./clock";
 import { apiBase, isNative, withPhotoLinks } from "./platform";
 
 let socket: Socket | null = null;
@@ -83,6 +84,7 @@ export function useRoom() {
     const s = getSocket();
     const onState = (st: RoomState) => {
       setOffset(st.serverNow - Date.now());
+      setClockOffset(st.serverNow - Date.now());
       setState(withPhotoLinks(st));
     };
     const onConnect = () => {
@@ -117,11 +119,6 @@ export function useRoom() {
 }
 
 /** Current time on the server's clock, ticking. */
-export function useServerNow(offset: number, intervalMs = 250) {
-  const [now, setNow] = useState(() => Date.now() + offset);
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now() + offset), intervalMs);
-    return () => clearInterval(id);
-  }, [offset, intervalMs]);
-  return now;
+export function useServerNow(intervalMs = 250) {
+  return useNow(intervalMs);
 }

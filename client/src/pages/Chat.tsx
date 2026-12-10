@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { SafetyButton } from "../components/SafetyDialog";
 import { api } from "../api";
+import { serverNow } from "../clock";
 import { useAuth } from "../auth";
 import { Avatar } from "../components/Avatar";
 import { ArrowLeft, Send } from "../components/Icons";
@@ -15,8 +16,8 @@ type Partner = { id: string; firstName: string | null; username: string | null; 
 const icebreakers = ["What made you laugh today?", "Best thing you've eaten this week?", "Your letter made me smile.", "Coffee, tea or chaos?"];
 
 const dayLabel = (d: Date) => {
-  const today = new Date();
-  const yesterday = new Date(Date.now() - 86_400_000);
+  const today = new Date(serverNow());
+  const yesterday = new Date(serverNow() - 86_400_000);
   if (d.toDateString() === today.toDateString()) return "Today";
   if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
   return d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" });

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getSocket } from "../socket";
 import { Link } from "react-router";
 import { api } from "../api";
+import { serverNow } from "../clock";
 import { Avatar } from "../components/Avatar";
 import { NavBar } from "../components/NavBar";
 import { Portrait } from "../components/Art";
@@ -21,7 +22,7 @@ type MatchRow = {
 /** "now", "5m", "3h", "Yesterday", or a short date. */
 export function shortTime(iso: string) {
   const d = new Date(iso);
-  const mins = Math.round((Date.now() - d.getTime()) / 60_000);
+  const mins = Math.round((serverNow() - d.getTime()) / 60_000);
   if (mins < 1) return "now";
   if (mins < 60) return `${mins}m`;
   if (mins < 60 * 24) return `${Math.round(mins / 60)}h`;

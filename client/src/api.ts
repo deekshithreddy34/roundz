@@ -100,6 +100,8 @@ export type Theme = {
 export type SessionBrief = { id: string; startsAt: string; endsAt: string; minAge: number | null; maxAge: number | null };
 
 export type NextSession = {
+  /** The server's clock when it answered (ms). Older servers don't send it. */
+  serverNow?: number;
   /** The very next session, whoever it's for. Its theme dresses the site. */
   session: SessionBrief | null;
   /** The next few sessions, soonest first. Older servers don't send it. */

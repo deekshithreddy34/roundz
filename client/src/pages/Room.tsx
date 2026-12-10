@@ -532,8 +532,8 @@ function ResultToast({ result, onClose }: { result: RoundResult; onClose: () => 
 
 export default function Room() {
   const { me, loading } = useAuth();
-  const { state, offset, result, clearResult, connected, connError } = useRoom();
-  const now = useServerNow(offset);
+  const { state, result, clearResult, connected, connError } = useRoom();
+  const now = useServerNow();
   // The schedule comes from a plain request the site has already made, so Tonight can show it
   // straight away instead of waiting for the live connection.
   const { next } = useSessionTheme();
