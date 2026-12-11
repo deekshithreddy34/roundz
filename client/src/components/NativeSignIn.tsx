@@ -3,6 +3,7 @@ import { SocialLogin } from "@capgo/capacitor-social-login";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { platform, saveToken } from "../platform";
+import { EmailSignIn } from "./EmailSignIn";
 
 const WEB_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
 const IOS_CLIENT_ID = import.meta.env.VITE_GOOGLE_IOS_CLIENT_ID as string | undefined;
@@ -90,6 +91,9 @@ export function NativeSignIn() {
           {error}
         </p>
       )}
+      <div className="pt-2">
+        <EmailSignIn />
+      </div>
     </div>
   );
 }

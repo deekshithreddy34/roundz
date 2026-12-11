@@ -10,6 +10,9 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import type { Response } from "express";
 import { deleteAccount } from "../account.js";
 import { listPhotos, photoUrl } from "../photos/service.js";
+import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+import { redis } from "../redis.js";
+import { mailer, signInCodeEmail } from "../email.js";
 
 export const authRouter = Router();
 
@@ -147,6 +150,84 @@ authRouter.delete("/me", requireUser, async (req, res) => {
 });
 
 /** Local testing only: sign in as any email without Google. Off unless DEV_LOGIN=true. */
+/* ---------- Email sign-in: a 6-digit code sent to the address, no password. ---------- */
+
+const CODE_TTL_S = 10 * 60;
+const CODE_TRIES = 5;
+/** Wait this long before sending another code to the same address. */
+const RESEND_AFTER_S = 30;
+/** At most this many codes to one address per hour, so nobody can flood someone's inbox. */
+const CODES_PER_HOUR = 5;
+
+const codeKey = (email: string) => `email-code:${email}`;
+const hashCode = (email: string, code: string) => createHash("sha256").update(`${email}:${code}`).digest("hex");
+const emailField = z.string().trim().toLowerCase().email().max(254);
+
+/** Step 1: email a code. Answers the same whether or not the address has an account. */
+authRouter.post("/auth/email/start", loginFloodLimiter, failedLoginLimiter, async (req, res) => {
+  const email = emailField.safeParse(req.body?.email);
+  if (!email.success) {
+    res.status(400).json({ error: "Enter a valid email address" });
+    return;
+  }
+  const to = email.data;
+  if (!(await redis.set(`email-code-wait:${to}`, "1", "EX", RESEND_AFTER_S, "NX"))) {
+    res.status(429).json({ error: "We just sent a code. Wait a few seconds before asking for another." });
+    return;
+  }
+  const hourKey = `email-code-hour:${to}`;
+  const sent = await redis.incr(hourKey);
+  if (sent === 1) await redis.expire(hourKey, 3600);
+  if (sent > CODES_PER_HOUR) {
+    res.status(429).json({ error: "Too many codes for this email. Try again in an hour." });
+    return;
+  }
+
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  await redis.set(codeKey(to), JSON.stringify({ hash: hashCode(to, code), tries: 0 }), "EX", CODE_TTL_S);
+  try {
+    await mailer.send(signInCodeEmail(to, code));
+  } catch (err) {
+    console.error("[email] sending the sign-in code failed:", (err as Error).message);
+    await redis.del(codeKey(to), `email-code-wait:${to}`);
+    res.status(502).json({ error: "We couldn't send the email just now. Try again, or continue with Google." });
+    return;
+  }
+  res.json({ ok: true });
+});
+
+/** Step 2: trade the code for a login. A new address becomes a new member; an existing one signs in. */
+authRouter.post("/auth/email/verify", loginFloodLimiter, failedLoginLimiter, async (req, res) => {
+  const body = z.object({ email: emailField, code: z.string().trim().regex(/^\d{6}$/), app: z.boolean().optional() }).safeParse(req.body);
+  if (!body.success) {
+    res.status(400).json({ error: "Enter the 6-digit code from the email" });
+    return;
+  }
+  const { email, code } = body.data;
+  const raw = await redis.get(codeKey(email));
+  if (!raw) {
+    res.status(400).json({ error: "That code has expired. Ask for a new one." });
+    return;
+  }
+  const saved = JSON.parse(raw) as { hash: string; tries: number };
+  const ok = timingSafeEqual(Buffer.from(saved.hash, "hex"), Buffer.from(hashCode(email, code), "hex"));
+  if (!ok) {
+    const tries = saved.tries + 1;
+    if (tries >= CODE_TRIES) {
+      await redis.del(codeKey(email));
+      res.status(401).json({ error: "Too many wrong codes. Ask for a new one." });
+    } else {
+      await redis.set(codeKey(email), JSON.stringify({ ...saved, tries }), "KEEPTTL");
+      res.status(401).json({ error: "That code isn't right. Check the email and try again." });
+    }
+    return;
+  }
+  await redis.del(codeKey(email));
+  // Owning the inbox proves it's them, so this also signs in someone who joined with Google using the same email.
+  const user = await prisma.user.upsert({ where: { email }, create: { email }, update: {} });
+  finishLogin(res, user.id, body.data.app === true);
+});
+
 authRouter.post("/auth/dev", async (req, res) => {
   if (process.env.DEV_LOGIN !== "true" || process.env.NODE_ENV === "production") {
     res.status(404).end();

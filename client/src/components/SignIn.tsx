@@ -3,6 +3,7 @@ import { api } from "../api";
 import { useAuth } from "../auth";
 import { isNative } from "../platform";
 import { NativeSignIn } from "./NativeSignIn";
+import { EmailSignIn } from "./EmailSignIn";
 
 declare global {
   interface Window {
@@ -90,6 +91,8 @@ function WebSignIn() {
       ) : (
         <p className="rounded-soft bg-tint px-4 py-3 text-sm text-muted">Google sign-in isn't set up yet (VITE_GOOGLE_CLIENT_ID is empty).</p>
       )}
+
+      <EmailSignIn />
 
       {DEV_LOGIN && (
         <form onSubmit={devSignIn} className="space-y-2 rounded-soft border border-dashed border-line p-3">
