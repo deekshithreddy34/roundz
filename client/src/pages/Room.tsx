@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePageMeta } from "../usePageMeta";
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from "motion/react";
 import { Link } from "react-router";
 import { useAuth } from "../auth";
@@ -531,6 +532,7 @@ function ResultToast({ result, onClose }: { result: RoundResult; onClose: () => 
 /* ---------- page ---------- */
 
 export default function Room() {
+  usePageMeta("tonight");
   const { me, loading } = useAuth();
   const { state, result, clearResult, connected, connError } = useRoom();
   const now = useServerNow();

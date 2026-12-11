@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { usePageMeta } from "../usePageMeta";
 import { getSocket } from "../socket";
 import { Link } from "react-router";
 import { api } from "../api";
@@ -31,6 +32,7 @@ export function shortTime(iso: string) {
 }
 
 export default function Matches() {
+  usePageMeta("letters");
   const [matches, setMatches] = useState<MatchRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 

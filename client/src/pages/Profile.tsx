@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { usePageMeta } from "../usePageMeta";
 import { useAuth } from "../auth";
 import { NavBar } from "../components/NavBar";
 import { PhotoManager } from "../components/PhotoManager";
@@ -26,6 +27,7 @@ const statusText: Record<string, string> = {
 };
 
 export default function Profile() {
+  usePageMeta("profile");
   const { me, loading, refresh, logout } = useAuth();
   if (loading) return null;
   if (!me) {

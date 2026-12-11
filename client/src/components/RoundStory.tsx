@@ -8,14 +8,9 @@ import { Portrait, Ring } from "./Art";
 import { Lock } from "./Icons";
 import { Envelope, Postmark, Stamp, WaxSeal } from "./Stationery";
 import { Reveal, ease } from "./motion";
+import { ROUND_STEPS } from "../content/site";
 
-const steps = [
-  { title: "Meet", body: "You're paired with someone at the table. You see their first name, age and three photos. Nothing else." },
-  { title: "Write", body: "Sixty seconds to write them a letter. A line or a paragraph, in your own words." },
-  { title: "Open", body: "Both letters are sealed until you've both written, then they open at the same moment. Nobody writes to impress the other's." },
-  { title: "Decide", body: "Thirty seconds to answer. Only you know what you said." },
-  { title: "Seal", body: "Both said yes? A wax seal, and your correspondence opens and stays after the evening. If not, you get fresh paper and someone new." },
-];
+const steps = ROUND_STEPS;
 
 const INTRO_THEIRS = "Weekend baker, weekday overthinker. Tell me your comfort movie.";
 const INTRO_MINE = "Paddington 2, obviously. Your best bake?";
