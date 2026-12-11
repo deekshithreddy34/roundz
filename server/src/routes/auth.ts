@@ -14,7 +14,18 @@ import { listPhotos, photoUrl } from "../photos/service.js";
 export const authRouter = Router();
 
 const google = new OAuth2Client();
-const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false });
+/**
+ * Students on one college or office Wi-Fi share one internet address, so a plain "N sign-ins per address" limit
+ * locks out everyone after the first few dozen. Instead:
+ * - only failed sign-ins (bad or forged tokens) count toward the strict limit; a real Google/Apple sign-in never does;
+ * - a much higher ceiling on all sign-ins from one address still stops a flood.
+ */
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const tooMany = { error: "Too many sign-in attempts from this network. Please try again in a few minutes." };
+const failedLoginLimiter = rateLimit({
+  windowMs: LOGIN_WINDOW_MS, limit: 50, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false, message: tooMany,
+});
+const loginFloodLimiter = rateLimit({ windowMs: LOGIN_WINDOW_MS, limit: 2000, standardHeaders: false, legacyHeaders: false, message: tooMany });
 
 /** A short-lived token the browser hands to the live connection. */
 authRouter.get("/auth/socket-token", requireUser, (_req, res) => {
@@ -44,7 +55,7 @@ export const googleVerifier = {
 };
 
 /** The client sends the ID token from Google's button; we verify it and start a session. */
-authRouter.post("/auth/google", loginLimiter, async (req, res) => {
+authRouter.post("/auth/google", loginFloodLimiter, failedLoginLimiter, async (req, res) => {
   const credential = z.string().min(10).safeParse(req.body?.credential);
   const audience = googleAudiences();
   if (!credential.success || !audience.length) {
@@ -81,7 +92,7 @@ export const appleVerifier = {
     (await jwtVerify(token, appleKeys, { issuer: "https://appleid.apple.com", audience })).payload,
 };
 
-authRouter.post("/auth/apple", loginLimiter, async (req, res) => {
+authRouter.post("/auth/apple", loginFloodLimiter, failedLoginLimiter, async (req, res) => {
   const body = z
     .object({ identityToken: z.string().min(10), firstName: z.string().trim().max(40).optional(), app: z.boolean().optional() })
     .safeParse(req.body);
