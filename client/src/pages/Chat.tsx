@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { usePageMeta } from "../usePageMeta";
 import { Link, useNavigate, useParams } from "react-router";
 import { SafetyButton } from "../components/SafetyDialog";
 import { api } from "../api";
@@ -25,6 +26,7 @@ const dayLabel = (d: Date) => {
 const clock = (d: Date) => d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
 export default function Chat() {
+  usePageMeta("chat");
   const { id } = useParams();
   const { me } = useAuth();
   const [partner, setPartner] = useState<Partner | null>(null);

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { usePageMeta } from "../usePageMeta";
 import { ageBandLabel } from "../ages";
 import { Link } from "react-router";
 import { api, placeLead, type Gender, type InterestedIn, type Photo, type Status, type Theme } from "../api";
@@ -590,6 +591,7 @@ function Sessions({ themes }: { themes: Theme[] }) {
 type Tab = "members" | "reports" | "themes" | "sessions";
 
 export default function Admin() {
+  usePageMeta("admin");
   const { me, loading } = useAuth();
   const [tab, setTab] = useState<Tab>("members");
   const [themes, setThemes] = useState<Theme[]>([]);

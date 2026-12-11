@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { usePageMeta } from "../usePageMeta";
 import { NavBar } from "../components/NavBar";
 import { BRAND } from "../brand";
 
@@ -30,6 +31,7 @@ function Shell({ title, children }: { title: string; children: React.ReactNode }
 }
 
 export function Privacy() {
+  usePageMeta("privacy");
   return (
     <Shell title="Privacy">
       <p>{BRAND} is an invite-only dating service. This page explains what we collect, why, and what you can do about it.</p>
@@ -70,6 +72,7 @@ export function Privacy() {
 }
 
 export function Terms() {
+  usePageMeta("terms");
   return (
     <Shell title="Terms">
       <p>By using {BRAND} you agree to these terms.</p>
