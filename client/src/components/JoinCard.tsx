@@ -119,7 +119,7 @@ export function JoinCard() {
         <Title sub="It takes about two minutes. A real person reviews every request.">Request an <span className="italic">invitation</span></Title>
         <ul className="grid grid-cols-3 gap-2 text-center text-xs font-semibold">
           {[
-            { icon: User, label: "Google account" },
+            { icon: User, label: "Google or email" },
             { icon: Pen, label: "First name" },
             { icon: Camera, label: "3 good photos" },
           ].map(({ icon: Icon, label }) => (

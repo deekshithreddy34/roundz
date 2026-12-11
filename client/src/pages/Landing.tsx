@@ -44,7 +44,7 @@ function look(name: string, bg: string, text: string, muted: string, accent: str
 }
 
 const faqs = [
-  { q: "Who can join?", a: "Anyone 18 or over with a Google account. Sign in, tell us a little about you and add three good photos. A real person reviews every request before you can join a session." },
+  { q: "Who can join?", a: "Anyone 18 or over. Sign in with Google or your email, tell us a little about you and add three good photos. A real person reviews every request before you can join a session." },
   { q: "Who sees my photos?", a: "Only the person you're paired with during a round, and people you match with. Photos have no public link, and we remove location data from every upload." },
   { q: "What happens if we don't match?", a: "Nothing awkward. Neither of you finds out who passed. You both stay in the room and get paired with someone new." },
   { q: "Why only once a week?", a: "Because everyone is there at the same time, you meet people who are actually present, instead of messages that sit unanswered for days." },
@@ -187,7 +187,7 @@ export default function Landing() {
           <div className="relative mx-auto grid max-w-6xl items-center gap-6 px-5 pb-16 pt-10 sm:px-8 lg:grid-cols-[1fr_1.05fr] lg:pt-14">
             <div className="space-y-8">
               <motion.p initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.1 }} className="eyebrow">
-                Correspondence · by invitation · one evening a week
+                Now in Hyderabad · by invitation · one evening a week
               </motion.p>
               <SplitText
                 delay={0.15}
@@ -456,7 +456,7 @@ export default function Landing() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-10 text-sm text-muted sm:px-8">
           <span className="flex items-center gap-3">
             <WaxSeal size={28} />
-            <span className="font-display text-xl italic text-ink">{BRAND}</span> · © {new Date().getFullYear()} · 18+ only
+            <span className="font-display text-xl italic text-ink">{BRAND}</span> · Hyderabad · © {new Date().getFullYear()} · 18+ only
           </span>
           <span className="hand text-xl">sealed with care</span>
         </div>

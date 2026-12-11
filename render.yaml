@@ -31,6 +31,12 @@ services:
         generateValue: true
       - key: GOOGLE_CLIENT_ID
         sync: false
+      # Email sign-in codes are sent from this Gmail address. GMAIL_APP_PASSWORD is a Google "app password"
+      # (Google Account > Security > 2-Step Verification > App passwords), not the account's normal password.
+      - key: GMAIL_USER
+        sync: false
+      - key: GMAIL_APP_PASSWORD
+        sync: false
       - key: ADMIN_EMAILS
         sync: false
       - key: CLIENT_ORIGIN

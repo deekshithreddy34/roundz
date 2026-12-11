@@ -35,7 +35,7 @@ export function Privacy() {
       <p>{BRAND} is an invite-only dating service. This page explains what we collect, why, and what you can do about it.</p>
       <h2>What we collect</h2>
       <ul>
-        <li>From Google or Apple sign-in: your email address, name and profile picture link.</li>
+        <li>From Google or Apple sign-in: your email address, name and profile picture link. From email sign-in: your email address.</li>
         <li>What you add: first name, a unique username, date of birth (to check you're 18 or older and show your age), gender, who you'd like to meet, bio, where you spend your days, and 3 photos.</li>
         <li>Your location, only if you choose to share it on your profile. We keep it exact but never show it to anyone; others only see a rough distance like "under 5 km away".</li>
         <li>What happens in rounds and chats: your letters, likes and passes, matches and messages.</li>

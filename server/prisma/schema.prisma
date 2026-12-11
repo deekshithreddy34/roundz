@@ -27,10 +27,10 @@ enum MemberStatus {
   REJECTED
 }
 
-/// Someone who signed in with Google. New members wait for approval.
+/// Someone who signed in with Google, Apple or an emailed code. New members wait for approval.
 model User {
   id           String        @id @default(cuid())
-  /// One of these is set, depending on how they signed in.
+  /// Set when they signed in with Google or Apple. Neither is set for someone who only uses an emailed code.
   googleId     String?       @unique
   appleId      String?
   email        String        @unique
