@@ -166,3 +166,29 @@ describe("local test sign-in", () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe("sign-in limit on shared Wi-Fi", () => {
+  const from = (ip: string) => ({ post: (body: object) => http().post("/api/auth/google").set("X-Forwarded-For", ip).send(body) });
+
+  it("lets a whole class on one Wi-Fi sign in, because good sign-ins don't count", async () => {
+    const wifi = from("203.0.113.10");
+    for (let i = 0; i < 60; i++) {
+      vi.spyOn(googleVerifier, "verify").mockResolvedValueOnce(googlePayload({ sub: `student-${i}`, email: `student${i}@college.edu` }) as never);
+      expect((await wifi.post({ credential: "google-id-token" })).status).toBe(200);
+    }
+    expect(await prisma.user.count()).toBe(60);
+  });
+
+  it("still blocks an address that keeps sending bad tokens, and says why", async () => {
+    vi.spyOn(googleVerifier, "verify").mockRejectedValue(new Error("bad token"));
+    const attacker = from("203.0.113.66");
+    for (let i = 0; i < 50; i++) expect((await attacker.post({ credential: "forged-token" })).status).toBe(401);
+    const blocked = await attacker.post({ credential: "forged-token" });
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error).toMatch(/Too many sign-in attempts/);
+
+    // Someone on a different network isn't affected.
+    vi.spyOn(googleVerifier, "verify").mockResolvedValue(googlePayload() as never);
+    expect((await from("198.51.100.7").post({ credential: "google-id-token" })).status).toBe(200);
+  });
+});
