@@ -9,13 +9,22 @@ vi.mock("../src/platform", () => ({ isNative: () => native.on, saveToken: native
 const api = vi.hoisted(() => vi.fn());
 vi.mock("../src/api", () => ({ api }));
 
-import { EmailSignIn } from "../src/components/EmailSignIn";
+import { EmailSignIn, emailSignInEnabled } from "../src/components/EmailSignIn";
 
 beforeEach(() => {
   api.mockReset();
   refresh.mockClear();
   native.on = false;
   native.saveToken.mockClear();
+});
+
+describe("email sign-in switch", () => {
+  it("is hidden unless VITE_EMAIL_SIGNIN is exactly \"true\"", () => {
+    expect(emailSignInEnabled({})).toBe(false);
+    expect(emailSignInEnabled({ VITE_EMAIL_SIGNIN: "false" })).toBe(false);
+    expect(emailSignInEnabled({ VITE_EMAIL_SIGNIN: "1" })).toBe(false);
+    expect(emailSignInEnabled({ VITE_EMAIL_SIGNIN: "true" })).toBe(true);
+  });
 });
 
 describe("email sign-in form", () => {

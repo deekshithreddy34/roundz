@@ -12,6 +12,7 @@ import { PhotoManager } from "./PhotoManager";
 import { Countdown } from "./Countdown";
 import { ArrowRight, Calendar, Camera, Chat, Check, Clock, Mail, Pen, User } from "./Icons";
 import { Postmark, Stamp, WaxSeal } from "./Stationery";
+import { emailSignInEnabled } from "./EmailSignIn";
 
 export function formatSession(iso: string) {
   return new Date(iso).toLocaleString(undefined, { weekday: "long", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -119,7 +120,7 @@ export function JoinCard() {
         <Title sub="It takes about two minutes. A real person reviews every request.">Request an <span className="italic">invitation</span></Title>
         <ul className="grid grid-cols-3 gap-2 text-center text-xs font-semibold">
           {[
-            { icon: User, label: "Google or email" },
+            { icon: User, label: emailSignInEnabled() ? "Google or email" : "Sign in with Google" },
             { icon: Pen, label: "First name" },
             { icon: Camera, label: "3 good photos" },
           ].map(({ icon: Icon, label }) => (

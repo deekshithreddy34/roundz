@@ -3,6 +3,14 @@ import { api } from "../api";
 import { useAuth } from "../auth";
 import { isNative, saveToken } from "../platform";
 
+/**
+ * Email sign-in is hidden until the server can send email (Render's free plan blocks SMTP).
+ * To bring it back, set VITE_EMAIL_SIGNIN=true where the client is built (Vercel, app builds) and redeploy.
+ */
+export function emailSignInEnabled(env: Record<string, string | boolean | undefined> = import.meta.env): boolean {
+  return env.VITE_EMAIL_SIGNIN === "true";
+}
+
 /** Sign in or sign up without Google: we email a 6-digit code, they type it here. */
 export function EmailSignIn() {
   const { refresh } = useAuth();
