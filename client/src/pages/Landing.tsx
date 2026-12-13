@@ -188,7 +188,7 @@ export default function Landing() {
               </motion.p>
               <SplitText
                 delay={0.15}
-                words={["Write first.", { text: "Look second.", className: "display-em text-accent" }]}
+                words={["Write a letter.", { text: "Then decide.", className: "display-em text-accent" }]}
                 className="font-display text-[3.4rem] font-normal leading-[0.98] tracking-[-0.02em] sm:text-[5.2rem] lg:text-[5.6rem]"
               />
               <Reveal delay={0.5}>
@@ -250,7 +250,7 @@ export default function Landing() {
         <div className="relative z-10 my-6 -rotate-1 border-y border-dashed border-ink/25 bg-surface py-4 shadow-[var(--shadow-soft)]">
           <Marquee
             className="font-mono text-lg uppercase tracking-[0.2em] text-ink sm:text-2xl [&_svg]:text-accent"
-            items={["Write first stop", "Look second stop", "Ten people one table stop", "Letters open together stop", "Passes stay private stop"]}
+            items={["Write a letter stop", "Then decide stop", "Ten people one table stop", "Letters open together stop", "Passes stay private stop"]}
           />
         </div>
 

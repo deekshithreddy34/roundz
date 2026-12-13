@@ -11,7 +11,7 @@ export const HOME_DESCRIPTION =
 
 export const HERO = {
   eyebrow: `Now in ${CITY} · by invitation · one evening a week`,
-  headline: "Write first. Look second.",
+  headline: "Write a letter. Then decide.",
   intro:
     "Ten people, one table. You get sixty seconds to write to someone. Your letters travel sealed and open at the same moment. Only then do you decide, privately.",
 };
