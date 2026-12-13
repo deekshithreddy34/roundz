@@ -53,7 +53,7 @@ export const defaultTheme: ThemeInput & { id: string } = {
     fontBody: "Instrument Sans",
   },
   art: {},
-  copy: { tagline: "Write first. Look second." },
+  copy: { tagline: "Write a letter. Then decide." },
 };
 
 /** Light weekly looks. Same layout every week; only colour, type and mood change. Love (like) stays wax pink in every look. */
