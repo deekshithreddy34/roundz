@@ -1,4 +1,5 @@
 import * as SecureStore from "expo-secure-store";
+import { DEMO, getDemoToken, setDemoToken } from "@/demo/server";
 
 /**
  * The login token from POST /api/auth/google|apple (with `app: true`). It's what the website keeps in
@@ -9,6 +10,7 @@ let token: string | null = null;
 let loaded = false;
 
 export async function loadToken(): Promise<string | null> {
+  if (DEMO) return getDemoToken();
   if (!loaded) {
     token = await SecureStore.getItemAsync(KEY).catch(() => null);
     loaded = true;
@@ -17,6 +19,7 @@ export async function loadToken(): Promise<string | null> {
 }
 
 export async function saveToken(value: string | null): Promise<void> {
+  if (DEMO) return setDemoToken(value);
   token = value;
   loaded = true;
   if (value) await SecureStore.setItemAsync(KEY, value);

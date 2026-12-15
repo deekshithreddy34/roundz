@@ -12,6 +12,8 @@ import { InstrumentSans_400Regular, InstrumentSans_500Medium, InstrumentSans_600
 import { IBMPlexMono_400Regular, IBMPlexMono_500Medium } from "@expo-google-fonts/ibm-plex-mono";
 import { Caveat_500Medium } from "@expo-google-fonts/caveat";
 import { AuthProvider, useAuth } from "@/auth/AuthProvider";
+import { DemoPanel } from "@/demo/DemoPanel";
+import { DEMO } from "@/demo/server";
 import { ThemeProvider, useColors } from "@/theme/ThemeProvider";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -41,6 +43,7 @@ function Shell() {
         <Stack.Screen name="privacy" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="terms" options={{ animation: "slide_from_right" }} />
       </Stack>
+      {DEMO && <DemoPanel />}
     </>
   );
 }

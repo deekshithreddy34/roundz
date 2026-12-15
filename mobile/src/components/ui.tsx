@@ -269,6 +269,8 @@ export const Field = forwardRef<TextInputInstance, TextInputProps & { prefix?: s
           paddingHorizontal: 14,
           paddingVertical: 12,
           paddingLeft: prefix ? 30 : 14,
+          // Lets fields share a row (date of birth); on the web an input otherwise keeps its default width.
+          minWidth: 0,
           textAlignVertical: props.multiline ? "top" : "center",
         },
         style,

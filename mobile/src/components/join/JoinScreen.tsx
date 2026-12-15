@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, Platform, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { router } from "expo-router";
 import { api, emailSignInEnabled } from "@/api";
+import { RoomScene, SceneNote } from "@/art/RoomScene";
 import { useAuth } from "@/auth/AuthProvider";
 import { sessionFor } from "@/lib/ages";
 import { formatSession } from "@/lib/format";
@@ -12,7 +13,7 @@ import { ArrowRight, Camera, Chat, Pen, User } from "../Icons";
 import { Photo } from "../Photo";
 import { PhotoManager } from "../PhotoManager";
 import { Stamp, WaxSeal } from "../Stationery";
-import { Body, Button, Card, Display, ErrorText, Mono, Screen, Spinner } from "../ui";
+import { Body, Button, Card, Display, ErrorText, Hand, Mono, Screen, Spinner } from "../ui";
 import { ProfileForm } from "./ProfileForm";
 import { SignInButtons } from "./SignInButtons";
 import { Stepper } from "./Stepper";
@@ -195,6 +196,26 @@ export function JoinScreen() {
                 </Display>
               </Display>
               {theme.copy?.tagline && theme.copy.tagline !== "Write a letter. Then decide." ? <Body muted>{theme.copy.tagline}</Body> : null}
+              <Body size={17} muted style={{ marginTop: 10, lineHeight: 26 }}>
+                Ten people, one table. You get sixty seconds to write to someone. Your letters travel sealed and open at the same moment. Only then do you decide,
+                privately.
+              </Body>
+            </View>
+          )}
+          {!me && (
+            <View style={{ marginHorizontal: -18 }}>
+              <RoomScene filled={9} pairs={3} height={340}>
+                <SceneNote style={{ left: 14, top: "6%" }} rotate={-4}>
+                  <Hand size={20}>sealed until you both write</Hand>
+                </SceneNote>
+                <SceneNote style={{ right: 10, top: "47%" }} rotate={3}>
+                  <Hand size={20}>3 letters in flight</Hand>
+                  <WaxSeal size={20} />
+                </SceneNote>
+                <SceneNote style={{ left: "16%", bottom: "2%" }} rotate={-2}>
+                  <Hand size={20}>nobody sees a pass</Hand>
+                </SceneNote>
+              </RoomScene>
             </View>
           )}
           <Card style={{ padding: 22 }}>

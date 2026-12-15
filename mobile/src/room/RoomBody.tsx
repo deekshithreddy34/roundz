@@ -3,8 +3,9 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollVie
 import Animated from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { Me, NextSession, RoomState, RoundResult } from "@/api";
+import { RoomScene } from "@/art/RoomScene";
 import { Countdown } from "@/components/Countdown";
-import { Lock, Mail, Users } from "@/components/Icons";
+import { Lock, Mail } from "@/components/Icons";
 import { WaxSeal } from "@/components/Stationery";
 import { Body, Button, Display, ErrorText, Eyebrow, Field, Mono, Panel } from "@/components/ui";
 import { sessionFor } from "@/lib/ages";
@@ -179,8 +180,8 @@ export function RoomBody({ me, state, next, now, connected, connError, result, c
   } else if (s.phase === "OUTSIDE") {
     body = (
       <Panel testID="phase-outside">
-        <View style={{ alignItems: "center" }}>
-          <Users size={34} color={c.accent} />
+        <View style={{ marginHorizontal: -14, marginTop: -8 }}>
+          <RoomScene filled={6} pairs={2} height={270} />
         </View>
         <View style={{ gap: 8 }}>
           <Eyebrow center>The table is set</Eyebrow>
@@ -228,8 +229,8 @@ export function RoomBody({ me, state, next, now, connected, connError, result, c
   } else if (s.phase === "WAITING") {
     body = (
       <Panel testID="phase-waiting">
-        <View style={{ alignItems: "center" }}>
-          <WaxSeal size={56} />
+        <View style={{ marginHorizontal: -14, marginTop: -8 }}>
+          <RoomScene filled={s.room?.memberCount ?? 1} pairs={Math.floor(((s.room?.memberCount ?? 1) - 1) / 2)} you height={290} />
         </View>
         <View accessibilityRole="summary" style={{ gap: 8 }}>
           <Eyebrow center>Fresh paper</Eyebrow>

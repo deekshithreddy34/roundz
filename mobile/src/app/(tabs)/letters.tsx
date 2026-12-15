@@ -4,6 +4,7 @@ import Animated from "react-native-reanimated";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { api, type MatchRow } from "@/api";
+import { HeartSpin } from "@/art/Hearts";
 import { ArrowRight } from "@/components/Icons";
 import { Avatar, Photo } from "@/components/Photo";
 import { Postmark, Stamp, WaxSeal } from "@/components/Stationery";
@@ -62,7 +63,7 @@ export default function Letters() {
 
       {matches?.length === 0 && (
         <Card style={{ alignItems: "center", gap: 16, paddingVertical: 32 }} testID="letters-empty">
-          <WaxSeal size={56} />
+          <HeartSpin size={92} />
           <Display size={30} style={{ textAlign: "center" }}>
             No letters{" "}
             <Display size={30} italic>

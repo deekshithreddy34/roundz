@@ -110,13 +110,17 @@ test/             jest-expo + React Native Testing Library
 - **Location** is optional. It's read once, with permission, and sent to `PUT /api/me/location`. It's never shown to anyone, and partners see only a distance band.
 - No analytics or tracking SDKs.
 
-## 6. Not matched exactly
+## 6. Demo mode
+
+To click through every screen without a server or a Google login, start with `EXPO_PUBLIC_DEMO=true` (for example `EXPO_PUBLIC_DEMO=true npx expo start`). A pretend server inside the app (`src/demo/`) answers every request with made-up people (faces from pravatar.cc). A red **Demo** button at the top right jumps to any screen: each joining step, each moment of a session, a match, no match, Letters and You. Nothing is sent to the Roundz server. Never set it in a real build.
+
+## 7. Not matched exactly
 
 Things that differ from the website, on purpose or by necessity:
 
 - **Theme fonts**: colours, corner radius and tagline follow the weekly theme. Fonts are always the four bundled families (Newsreader, Instrument Sans, IBM Plex Mono, Caveat). A theme that names a different web font falls back to these, because phone apps can't load arbitrary web fonts at runtime.
 - **No Home tab**: the website's home page (countdown, how it works) is folded into Tonight, which shows the countdown before a session. The app has three tabs: Tonight, Letters, You.
-- **Decoration**: the website's 3D scenes and the heart rain on a match are not ported. The match uses the wax seal stamp, the "It's mutual." card and a haptic.
+- **Decoration is 2.5D, not WebGL**: the website draws its table, seal and hearts with three.js. The app redraws them with SVG and Reanimated (`src/art/`): the turning table of envelope seats with portrait stamps, red threads between people writing to each other, the floating wax seal with its heartbeat, the heart burst and heart rain on a match, and the spinning heart when Letters is empty. The look and timings follow the website, but depth is faked with scale and stacking instead of a real 3D camera. With Reduce Motion it all stands still.
 - **Date of birth** is three number boxes (DD / MM / YYYY) instead of the browser's date picker. The rules and wording are the same as the server's.
 - **Wording**: "Keep this page open" became "Keep this screen open" (and similar for "page" → "screen").
 - **Voting with the keyboard** (arrow keys) doesn't exist on phones. You drag the card or tap the buttons.

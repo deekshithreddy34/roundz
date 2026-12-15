@@ -3,6 +3,7 @@ import { Modal, View } from "react-native";
 import Animated, { ReduceMotion, ZoomIn } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { RoundResult } from "@/api";
+import { HeartBurst, HeartRain } from "@/art/Hearts";
 import { Chat } from "@/components/Icons";
 import { Photo } from "@/components/Photo";
 import { Stamp, WaxSeal } from "@/components/Stationery";
@@ -35,6 +36,8 @@ export function MatchMoment({
   return (
     <Modal visible animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <SafeAreaView style={{ flex: 1, backgroundColor: c.bg, justifyContent: "center", padding: 24 }}>
+        <HeartRain />
+        <HeartBurst />
         <View accessibilityViewIsModal style={{ alignItems: "center", gap: 6 }}>
           <Animated.View entering={fade(100)}>
             <Eyebrow center>Signed, sealed</Eyebrow>

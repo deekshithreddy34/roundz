@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 import { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } from "@react-native-google-signin/google-signin";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { api, GOOGLE_IOS_CLIENT_ID, GOOGLE_WEB_CLIENT_ID } from "@/api";
+import { DEMO, demoSignIn } from "@/demo/server";
 
 /*
  * Native sign-in, then trade the result for a Roundz login token, with the exact request bodies the
@@ -27,6 +28,7 @@ function configureGoogle() {
 }
 
 export async function signInWithGoogle(): Promise<string> {
+  if (DEMO) return demoSignIn();
   configureGoogle();
   try {
     if (Platform.OS === "android") await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
@@ -43,6 +45,7 @@ export async function signInWithGoogle(): Promise<string> {
 }
 
 export async function signInWithApple(): Promise<string> {
+  if (DEMO) return demoSignIn();
   let cred: AppleAuthentication.AppleAuthenticationCredential;
   try {
     cred = await AppleAuthentication.signInAsync({

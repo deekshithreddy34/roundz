@@ -1,5 +1,6 @@
 import { API_URL } from "./config";
 import { loadToken } from "./token";
+import { DEMO, demoApi, demoUpload } from "@/demo/server";
 import { ApiError } from "./errors";
 import type { Photo } from "./types";
 
@@ -22,6 +23,7 @@ async function read<T>(res: Response, fallback: string): Promise<T> {
 
 /** Calls the Roundz API with the login token, like the current apps do. Errors carry the server's message. */
 export async function api<T = unknown>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  if (DEMO) return demoApi<T>(path, init);
   let res: Response;
   try {
     res = await fetch(`${API_URL}/api${path}`, {
@@ -40,6 +42,7 @@ export type LocalImage = { uri: string; name?: string; type?: string };
 
 /** Uploads one photo as multipart "photo", like the website. Returns the full, ordered list. */
 export async function uploadPhoto(image: LocalImage): Promise<Photo[]> {
+  if (DEMO) return demoUpload(image.uri);
   const form = new FormData();
   // React Native's FormData sends a file from its uri.
   form.append("photo", { uri: image.uri, name: image.name ?? "photo.jpg", type: image.type ?? "image/jpeg" } as unknown as Blob);

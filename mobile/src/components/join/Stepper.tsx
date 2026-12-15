@@ -13,37 +13,35 @@ export function Stepper({ at }: { at: number }) {
       {STEPS.map((label, i) => {
         const done = i < at;
         const current = i === at;
-        return (
-          <View key={label} style={{ flexDirection: "row", alignItems: "flex-start", flex: i < STEPS.length - 1 ? 1 : 0 }}>
-            <View style={{ alignItems: "center", gap: 6, width: 58 }}>
-              <View
-                style={{
-                  width: 30,
-                  height: 30,
-                  borderRadius: 3,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: done ? c.accent : current ? c.surface : "transparent",
-                  borderWidth: current ? 2 : 1,
-                  borderColor: done || current ? c.accent : c.line,
-                  borderStyle: done || current ? "solid" : "dashed",
-                }}
-              >
-                {done ? (
-                  <Check size={15} color={c.accentText} />
-                ) : (
-                  <Body size={12} color={current ? c.accent : c.muted}>
-                    {String(i + 1)}
-                  </Body>
-                )}
-              </View>
-              <Mono size={8.5} color={current ? c.text : c.muted} style={{ textAlign: "center" }}>
-                {label}
-              </Mono>
+        return [
+          <View key={label} style={{ alignItems: "center", gap: 6, width: 58, flexShrink: 0 }}>
+            <View
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: 3,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: done ? c.accent : current ? c.surface : "transparent",
+                borderWidth: current ? 2 : 1,
+                borderColor: done || current ? c.accent : c.line,
+                borderStyle: done || current ? "solid" : "dashed",
+              }}
+            >
+              {done ? (
+                <Check size={15} color={c.accentText} />
+              ) : (
+                <Body size={12} color={current ? c.accent : c.muted}>
+                  {String(i + 1)}
+                </Body>
+              )}
             </View>
-            {i < STEPS.length - 1 && <View style={{ flex: 1, marginTop: 15, height: 2, backgroundColor: done ? c.accent : c.line, marginHorizontal: -10 }} />}
-          </View>
-        );
+            <Mono size={8.5} color={current ? c.text : c.muted} style={{ textAlign: "center" }}>
+              {label}
+            </Mono>
+          </View>,
+          i < STEPS.length - 1 ? <View key={`${label}-line`} style={{ flex: 1, minWidth: 8, marginTop: 15, height: 2, backgroundColor: done ? c.accent : c.line, marginHorizontal: -10 }} /> : null,
+        ];
       })}
     </View>
   );
