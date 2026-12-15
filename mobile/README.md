@@ -124,4 +124,4 @@ Things that differ from the website, on purpose or by necessity:
 - **"Replace photo"**: the server holds at most three photos, so the app picks the new photo first, then deletes the old one, uploads the new one and moves it into the old one's place (three calls instead of one).
 - **Admin** is not in the app. Use the website.
 
-Checked by hand rather than by automated tests: dragging the vote card, Reduce Motion, and message grouping in chat.
+Not covered by automated tests, so check these on a device: dragging the vote card, Reduce Motion, message grouping in chat, and that approved members land on Tonight. The app has not been run on a phone yet.

@@ -5,7 +5,7 @@ member can do or see today. Each line names the screen and the test that prove i
 
 Results on 15 Dec 2026: `npx jest` → 16 suites, 127 tests, all passing · `npx tsc --noEmit` → no errors.
 
-Legend: ✅ done and covered by a test · ☑️ done, checked by hand or type check (no automated test) · ⚠️ differs, see "Not matched exactly" in `README.md`.
+Legend: ✅ done and covered by a test · ☑️ built, but no automated test: still to check on a device · ⚠️ differs, see "Not matched exactly" in `README.md`.
 
 ## Screens and states
 
@@ -28,7 +28,7 @@ Legend: ✅ done and covered by a test · ☑️ done, checked by hand or type c
 | ✅ | Review: "You're on the list, {name}." with the next session's time | `join.tsx` | `join-flow.test.tsx` |
 | ✅ | Rejected: "Not this time" | `join.tsx` | `join-flow.test.tsx` |
 | ✅ | "Signed in as … · Sign out" footer | `join.tsx` | `join-flow.test.tsx` |
-| ☑️ | Approved members land on Tonight (tabs) | `src/app/index.tsx` | by hand |
+| ☑️ | Approved members land on Tonight (tabs) | `src/app/index.tsx` | on a device (not yet done) |
 
 ### Tonight (website: `Room.tsx`) — rendered only from the server's `state`
 | | Item | Expo screen | Proof |
@@ -47,7 +47,7 @@ Legend: ✅ done and covered by a test · ☑️ done, checked by hand or type c
 | ✅ | "Seal and send" → `round:intro { text }`, error shown on failure | `IntroStage` | `room-phases.test.tsx` |
 | ✅ | Sealed: "{name} is still writing…" / "Both letters are sealed. Opening…" | `IntroStage` | `room-phases.test.tsx` |
 | ✅ | `ROUND/SWIPE`: their letter opens ("Opened together"), my letter folded below | `room/SwipeStage.tsx` | `room-phases.test.tsx` |
-| ✅ | Private Yes / "Not for me" (30 s) → `round:vote { choice }`; drag the card too | `SwipeStage` | `room-phases.test.tsx` (buttons); drag by hand |
+| ✅ | Private Yes / "Not for me" (30 s) → `round:vote { choice }`; drag the card too | `SwipeStage` | `room-phases.test.tsx` (buttons); drag on a device (not yet done) |
 | ✅ | Voted: "Your answer is sealed. Waiting for {name}…" | `SwipeStage` | `room-phases.test.tsx` |
 | ✅ | Match: wax seal stamps down, "It's mutual.", "Write to {name}", "Back to the table" | `room/MatchMoment.tsx` | `room-phases.test.tsx` |
 | ✅ | No match / time ran out / partner left toast + "Finding someone new…" | `room/ResultToast.tsx` | `room-phases.test.tsx` |
@@ -69,7 +69,7 @@ Legend: ✅ done and covered by a test · ☑️ done, checked by hand or type c
 | ✅ | Chat: older messages via `GET /matches/:id/messages`, live via `chat:message` | `src/app/chat/[id].tsx` | `chat.test.tsx` |
 | ✅ | Send via `chat:send { matchId, body }`; on failure the text comes back with the error | `chat/[id].tsx` | `chat.test.tsx` |
 | ✅ | Empty chat: "Dear {name}," + icebreakers | `chat/[id].tsx` | `chat.test.tsx` |
-| ✅ | Day labels, times, grouping; @username and age in the header | `chat/[id].tsx` | `chat.test.tsx` (header), `identity.test.ts` (time formats); grouping by hand |
+| ✅ | Day labels, times, grouping; @username and age in the header | `chat/[id].tsx` | `chat.test.tsx` (header), `identity.test.ts` (time formats); grouping on a device (not yet done) |
 | ✅ | Chat closes when either blocks (`matches:changed` → 404 → back to Letters) | `chat/[id].tsx` | `chat.test.tsx` |
 | ✅ | Report or block from chat | `SafetyButton` | `safety.test.tsx` |
 
@@ -105,7 +105,7 @@ Legend: ✅ done and covered by a test · ☑️ done, checked by hand or type c
 | ✅ | Clock corrected from `/sessions/next` `serverNow` and every `state` | `lib/clock.ts` | `clock.test.tsx` |
 | ✅ | Photos only through `/api/photos/:id?mt=<media token>`, memory-only cache | `api/photos.ts`, `components/Photo.tsx` | `api.test.ts`, `auth.test.tsx` (cache cleared on sign-out) |
 | ✅ | Haptics on sending a letter, voting and a match | `lib/haptics.ts` | `room-phases.test.tsx` |
-| ☑️ | Motion respects Reduce Motion | `lib/motion.ts` (every animation uses `ReduceMotion.System`) | by hand |
+| ☑️ | Motion respects Reduce Motion | `lib/motion.ts` (every animation uses `ReduceMotion.System`) | on a device (not yet done) |
 
 ## Every REST call the member app makes
 | Method | Path | Used by |
