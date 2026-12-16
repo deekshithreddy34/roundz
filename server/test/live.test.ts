@@ -207,6 +207,19 @@ describe("taking a seat and pairing", () => {
     expect(a.last()?.round?.stage).toBe("INTRO");
   });
 
+  it("answers an event sent the instant the connection opens (a letter held while offline isn't lost)", async () => {
+    await liveSession();
+    const wen = await makeUser();
+    for (let i = 0; i < 5; i++) {
+      const s = connect(url, { transports: ["websocket"], reconnection: false, forceNew: true, auth: { token: signSocketToken(wen.id) } });
+      clients.push(s);
+      // Queued before the connection is open, so it is sent the moment it opens, like a reconnect.
+      const answer = new Promise((r) => s.emit("round:vote", { choice: "MAYBE" }, r));
+      await expect(Promise.race([answer, sleep(3000).then(() => "no answer")])).resolves.toMatchObject({ ok: false });
+      s.close();
+    }
+  });
+
   it("keeps the distance label fixed for the round, however the partner moves their own location", async () => {
     await liveSession();
     const wen = await makeUser({ firstName: "Wen", lat: 17.45, lng: 78.38 });

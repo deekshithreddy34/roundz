@@ -138,20 +138,25 @@ export function attachSockets(httpServer: HttpServer) {
         ack?.({ ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" });
         return;
       }
+      // Counted at the start and the end, so the first snapshot can tell an action overlapped it.
+      socket.data.actions = (socket.data.actions ?? 0) + 1;
       try {
         const extra = await run((n) => fn(parsed.data, socket.data.user, n));
         ack?.({ ok: true, ...(extra ?? {}) });
       } catch (err) {
         console.error(err);
         ack?.({ ok: false, error: err instanceof Error ? err.message : "Something went wrong" });
+      } finally {
+        socket.data.actions += 1;
       }
     };
   }
 
-  io.on("connection", async (socket) => {
+  io.on("connection", (socket) => {
     const user: Profile = socket.data.user;
     socket.join(userRoom(user.id));
-    socket.emit("state", await computeState(await currentSession(), user.id));
+    // Every handler is attached before anything is awaited. A letter, vote or message the app held
+    // while offline arrives the instant it reconnects, and must not land before anyone is listening.
 
     socket.on(
       "room:join",
@@ -230,6 +235,20 @@ export function attachSockets(httpServer: HttpServer) {
       io.to([userRoom(match.userAId), userRoom(match.userBId)]).emit("chat:message", message);
       ack?.({ ok: true });
     });
+
+    // The first snapshot goes out last, once the handlers above are listening. If an action ran
+    // while it was being worked out, work it out again, so an older snapshot never follows a newer one.
+    void (async () => {
+      for (let tries = 0; tries < 5; tries++) {
+        const before = socket.data.actions ?? 0;
+        const state = await computeState(await currentSession(), user.id);
+        if ((socket.data.actions ?? 0) === before && before % 2 === 0) {
+          socket.emit("state", state);
+          return;
+        }
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    })().catch(console.error);
   });
 
   /* ----- deadlines: any server may pick one up, but ZREM lets only one handle it ----- */
