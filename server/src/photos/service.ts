@@ -15,6 +15,8 @@ export class PhotoError extends Error {}
 
 export const photoUrl = (id: string) => `/api/photos/${id}`;
 
+const PHOTO_FORMATS = new Set(["jpeg", "png", "webp", "heif"]);
+
 /**
  * Checks and normalises an upload: must be a real image of decent size.
  * Output is a 4:5 WebP with all metadata removed (EXIF can contain GPS location).
@@ -23,7 +25,10 @@ export async function processImage(input: Buffer): Promise<Buffer> {
   const meta = await sharp(input, { limitInputPixels: 60_000_000 })
     .metadata()
     .catch(() => null);
-  if (!meta) throw new PhotoError("That file isn't a photo we can read. Use a JPG, PNG or WebP.");
+  // Only everyday photo formats (HEIF covers iPhone HEIC and AVIF). SVG, TIFF, GIF and the rest are refused.
+  if (!meta || !PHOTO_FORMATS.has(meta.format ?? "")) {
+    throw new PhotoError("That file isn't a photo we can read. Use a JPG, PNG or WebP.");
+  }
   const rotated = (meta.orientation ?? 1) >= 5;
   const w = (rotated ? meta.height : meta.width) ?? 0;
   const h = (rotated ? meta.width : meta.height) ?? 0;

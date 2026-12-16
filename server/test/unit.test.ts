@@ -4,6 +4,7 @@ import { isProfileComplete, readCookie, signMediaToken, signSocketToken, signTok
 import { compatible, type Profile } from "../src/live/engine.js";
 import { themeInputSchema, defaultTheme } from "../src/themes.js";
 import { allowedOrigins } from "../src/origins.js";
+import { checkEnv } from "../src/env.js";
 
 const BLR = { lat: 12.9716, lng: 77.5946 };
 const at = (lat: number, lng: number, placeKey: string | null = null) => ({ lat, lng, placeKey });
@@ -110,6 +111,39 @@ describe("themes and origins", () => {
     expect(o).toContain("https://roundz.test");
     expect(o).toContain("capacitor://localhost");
     expect(o).toContain("https://localhost");
+  });
+
+  it("only allows the old app schemes when testing locally", () => {
+    const before = process.env.NODE_ENV;
+    try {
+      process.env.NODE_ENV = "production";
+      expect(allowedOrigins()).not.toContain("http://localhost");
+      expect(allowedOrigins()).not.toContain("ionic://localhost");
+      expect(allowedOrigins()).toContain("capacitor://localhost");
+    } finally {
+      process.env.NODE_ENV = before;
+    }
+    expect(allowedOrigins()).toContain("http://localhost");
+  });
+});
+
+describe("settings check at startup", () => {
+  const good = { NODE_ENV: "production", DATABASE_URL: "postgres://x", REDIS_URL: "redis://x", JWT_SECRET: "x".repeat(40), GOOGLE_CLIENT_ID: "g", CLIENT_ORIGIN: "https://a", ADMIN_EMAILS: "a@b", STORAGE: "s3" };
+
+  it("passes a complete production setup", () => {
+    expect(checkEnv(good)).toEqual({ problems: [], warnings: [] });
+  });
+
+  it("stops production starting without the essentials, and only warns about the rest", () => {
+    const r = checkEnv({ ...good, REDIS_URL: "", JWT_SECRET: "short", ADMIN_EMAILS: "" });
+    expect(r.problems.join()).toMatch(/REDIS_URL/);
+    expect(r.problems.join()).toMatch(/JWT_SECRET/);
+    expect(r.warnings.join()).toMatch(/ADMIN_EMAILS/);
+    expect(JSON.stringify(r)).not.toContain("short"); // names only, never values
+  });
+
+  it("never stops a local server", () => {
+    expect(checkEnv({ NODE_ENV: "development" }).problems).toEqual([]);
   });
 });
 

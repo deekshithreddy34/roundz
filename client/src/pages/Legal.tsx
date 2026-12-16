@@ -65,7 +65,7 @@ export function Privacy() {
       <ul>
         <li>Edit or remove your bio, place and location at any time on your profile.</li>
         <li>Block or report anyone you've met.</li>
-        <li>Delete your account from your profile: this removes your profile, photos, matches and messages for good.</li>
+        <li>Delete your account from your profile: this removes your profile, photos, matches and messages for good. If we had suspended your account, we keep only a one-way fingerprint of your email and sign-in ID, so a new account with them starts suspended.</li>
       </ul>
     </Shell>
   );

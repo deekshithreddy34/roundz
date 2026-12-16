@@ -73,12 +73,13 @@ memberRouter.get("/matches/:id/messages", async (req, res) => {
     res.status(404).json({ error: "Chat not found" });
     return;
   }
-  const messages = await prisma.message.findMany({
+  // The newest 500, shown oldest first (it used to be the oldest 500, so new messages went missing).
+  const newest = await prisma.message.findMany({
     where: { matchId: match.id },
-    orderBy: { createdAt: "asc" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 500,
   });
-  res.json({ partner: toPartner(match.userAId === me ? match.userB : match.userA), messages });
+  res.json({ partner: toPartner(match.userAId === me ? match.userB : match.userA), messages: newest.reverse() });
 });
 
 /* ---------- Safety: block and report ---------- */

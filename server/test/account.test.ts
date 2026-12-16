@@ -43,6 +43,30 @@ describe("deleting an account", () => {
     expect(await prisma.user.count({ where: { id: { in: [other.id, third.id] } } })).toBe(2);
   });
 
+  it("a suspended member can't come back by deleting their account and signing up again", async () => {
+    const login = async () => (await http().post("/api/auth/dev").send({ email: "gone@test.local", app: true })).body.token as string;
+    const first = await login();
+    const me = await prisma.user.findUniqueOrThrow({ where: { email: "gone@test.local" } });
+    await prisma.user.update({ where: { id: me.id }, data: { status: "REJECTED" } });
+    await http().delete("/api/me").set("Authorization", `Bearer ${first}`).send({ confirm: "DELETE" });
+    expect(await prisma.user.count({ where: { email: "gone@test.local" } })).toBe(0);
+    const stored = await prisma.suspendedIdentity.findMany();
+    expect(stored.length).toBeGreaterThan(0);
+    expect(JSON.stringify(stored)).not.toContain("gone@test.local"); // only fingerprints are kept
+
+    await login();
+    expect((await prisma.user.findUniqueOrThrow({ where: { email: "gone@test.local" } })).status).toBe("REJECTED");
+    expect(await prisma.suspendedIdentity.count()).toBe(0);
+  });
+
+  it("anyone else who deletes their account leaves nothing behind and can rejoin", async () => {
+    const t = (await http().post("/api/auth/dev").send({ email: "back@test.local", app: true })).body.token;
+    await http().delete("/api/me").set("Authorization", `Bearer ${t}`).send({ confirm: "DELETE" });
+    expect(await prisma.suspendedIdentity.count()).toBe(0);
+    await http().post("/api/auth/dev").send({ email: "back@test.local", app: true });
+    expect((await prisma.user.findUniqueOrThrow({ where: { email: "back@test.local" } })).status).not.toBe("REJECTED");
+  });
+
   it("signs the person out afterwards", async () => {
     const me = await makeUser();
     await http().delete("/api/me").set(as(me)).send({ confirm: "DELETE" });

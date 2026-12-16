@@ -36,6 +36,20 @@ describe("matches and chats", () => {
     expect(res.body[0].lastMessage.body).toBe("second");
   });
 
+  it("a long chat opens with its newest 500 messages", async () => {
+    const a = await makeUser();
+    const b = await makeMan();
+    const { match } = await makeMatch(a, b);
+    const start = Date.now() - 600_000;
+    await prisma.message.createMany({
+      data: Array.from({ length: 510 }, (_, i) => ({ matchId: match.id, senderId: a.id, body: `m${i}`, createdAt: new Date(start + i * 1000) })),
+    });
+    const bodies = (await http().get(`/api/matches/${match.id}/messages`).set(as(b))).body.messages.map((m: { body: string }) => m.body);
+    expect(bodies).toHaveLength(500);
+    expect(bodies[0]).toBe("m10");
+    expect(bodies.at(-1)).toBe("m509");
+  });
+
   it("opens a chat's messages in order", async () => {
     const a = await makeUser();
     const b = await makeMan();

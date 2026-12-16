@@ -10,7 +10,8 @@ import {
 } from "../auth.js";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import type { Response } from "express";
-import { deleteAccount } from "../account.js";
+import type { User } from "@prisma/client";
+import { deleteAccount, keepSuspended } from "../account.js";
 import { listPhotos, photoUrl } from "../photos/service.js";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { redis } from "../redis.js";
@@ -52,7 +53,8 @@ function googleAudiences() {
 }
 
 /** Website: sets the login cookie. Apps ({ app: true }): returns the token for the app to keep. */
-function finishLogin(res: Response, user: { id: string; tokenVersion: number }, app: boolean) {
+async function finishLogin(res: Response, found: User, app: boolean) {
+  const user = await keepSuspended(found);
   if (app) {
     res.set("Cache-Control", "no-store").json({ ok: true, token: signToken(user.id, user.tokenVersion) });
     return;
@@ -93,7 +95,7 @@ authRouter.post("/auth/google", loginFloodLimiter, failedLoginLimiter, async (re
     create: { googleId: payload.sub, email, avatarUrl: payload.picture, firstName: payload.given_name },
     update: { email, avatarUrl: payload.picture },
   });
-  finishLogin(res, user, req.body?.app === true);
+  await finishLogin(res, user, req.body?.app === true);
 });
 
 /* Sign in with Apple: the App Store requires it next to Google sign-in. */
@@ -139,7 +141,7 @@ authRouter.post("/auth/apple", loginFloodLimiter, failedLoginLimiter, async (req
     return;
   }
   const user = await prisma.user.create({ data: { appleId: sub, email, firstName: body.data.firstName || null } });
-  finishLogin(res, user, body.data.app === true);
+  await finishLogin(res, user, body.data.app === true);
 });
 
 /** Photo links in the apps carry this short-lived token, since images can't send a login header. */
@@ -234,7 +236,7 @@ authRouter.post("/auth/email/verify", loginFloodLimiter, failedLoginLimiter, asy
   await redis.del(codeKey(email));
   // Owning the inbox proves it's them, so this also signs in someone who joined with Google using the same email.
   const user = await prisma.user.upsert({ where: { email }, create: { email }, update: {} });
-  finishLogin(res, user, body.data.app === true);
+  await finishLogin(res, user, body.data.app === true);
 });
 
 authRouter.post("/auth/dev", async (req, res) => {
@@ -252,7 +254,7 @@ authRouter.post("/auth/dev", async (req, res) => {
     create: { googleId: `dev:${email.data}`, email: email.data },
     update: {},
   });
-  finishLogin(res, user, req.body?.app === true);
+  await finishLogin(res, user, req.body?.app === true);
 });
 
 /** Ends this login for good, not just in this browser: the token itself stops working. */
