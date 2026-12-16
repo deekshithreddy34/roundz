@@ -30,6 +30,9 @@ enum MemberStatus {
 /// Someone who signed in with Google, Apple or an emailed code. New members wait for approval.
 model User {
   id           String        @id @default(cuid())
+  /// Raised to sign this person out everywhere (for example when suspended). Every login token carries
+  /// the number it was issued with, and stops working once it no longer matches.
+  tokenVersion Int           @default(0)
   /// Set when they signed in with Google or Apple. Neither is set for someone who only uses an emailed code.
   googleId     String?       @unique
   appleId      String?

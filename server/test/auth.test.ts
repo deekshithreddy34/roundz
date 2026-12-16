@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import jwt from "jsonwebtoken";
 import { appleVerifier, googleVerifier } from "../src/routes/auth.js";
 import { redis } from "../src/redis.js";
 import { prisma } from "../src/db.js";
@@ -150,6 +151,31 @@ describe("staying signed in", () => {
     const res = await http().post("/api/auth/logout").send({});
     expect(res.status).toBe(200);
     expect(res.headers["set-cookie"]?.[0]).toMatch(/rz_session=;/);
+  });
+
+  it("signing out ends that login for good, but not the member's other devices", async () => {
+    const phone = (await http().post("/api/auth/dev").send({ email: "two@test.local", app: true })).body.token;
+    const laptop = (await http().post("/api/auth/dev").send({ email: "two@test.local", app: true })).body.token;
+    expect((await http().post("/api/auth/logout").set("Authorization", `Bearer ${phone}`).send({})).status).toBe(200);
+    expect((await http().get("/api/me").set("Authorization", `Bearer ${phone}`)).status).toBe(401);
+    expect((await http().get("/api/me").set("Authorization", `Bearer ${laptop}`)).status).toBe(200);
+  });
+
+  it("a copied website cookie stops working once that browser signs out", async () => {
+    const login = await http().post("/api/auth/dev").send({ email: "web@test.local" });
+    const cookie = login.headers["set-cookie"]![0].split(";")[0];
+    expect((await http().get("/api/me").set("Cookie", cookie)).status).toBe(200);
+    await http().post("/api/auth/logout").set("Cookie", cookie).send({});
+    expect((await http().get("/api/me").set("Cookie", cookie)).status).toBe(401);
+  });
+
+  it("keeps members signed in with tokens issued before this change", async () => {
+    const u = await makeUser();
+    const old = jwt.sign({ sub: u.id }, process.env.JWT_SECRET!, { expiresIn: "30d" });
+    expect((await http().get("/api/me").set("Authorization", `Bearer ${old}`)).status).toBe(200);
+    // Such a token has no id of its own, so signing it out signs that member out everywhere.
+    await http().post("/api/auth/logout").set("Authorization", `Bearer ${old}`).send({});
+    expect((await http().get("/api/me").set("Authorization", `Bearer ${old}`)).status).toBe(401);
   });
 });
 

@@ -2,7 +2,7 @@ import { Router, type RequestHandler } from "express";
 import multer from "multer";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { requireUser, verifyToken } from "../auth.js";
+import { requireUser, userFromToken } from "../auth.js";
 import { storage } from "../photos/storage.js";
 import { limitPerMember } from "../limits.js";
 import {
@@ -94,8 +94,7 @@ photosRouter.post(
 const viewer: RequestHandler = async (req, res, next) => {
   const mt = typeof req.query.mt === "string" ? req.query.mt : null;
   if (!mt) return requireUser(req, res, next);
-  const id = verifyToken(mt, ["media"]);
-  const user = id ? await prisma.user.findUnique({ where: { id } }) : null;
+  const user = await userFromToken(mt, ["media"]);
   if (!user) {
     res.status(401).end();
     return;

@@ -5,7 +5,9 @@ import { z } from "zod";
 import { placeKeyOf } from "../nearby.js";
 import { prisma } from "../db.js";
 import { ageOn, birthDateProblem, formatBirthDate, normalizeUsername, parseBirthDate, usernameProblem } from "../identity.js";
-import { adminEmails, clearSessionCookie, isProfileComplete, requireUser, setSessionCookie, signMediaToken, signSocketToken, signToken } from "../auth.js";
+import {
+  adminEmails, clearSessionCookie, isProfileComplete, requireUser, revokeToken, setSessionCookie, signMediaToken, signSocketToken, signToken, tokenFrom,
+} from "../auth.js";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import type { Response } from "express";
 import { deleteAccount } from "../account.js";
@@ -39,7 +41,7 @@ const loginFloodLimiter = rateLimit({
 
 /** A short-lived token the browser hands to the live connection. */
 authRouter.get("/auth/socket-token", requireUser, limitPerMember("tokens"), (_req, res) => {
-  res.set("Cache-Control", "no-store").json({ token: signSocketToken(res.locals.user.id) });
+  res.set("Cache-Control", "no-store").json({ token: signSocketToken(res.locals.user.id, res.locals.user.tokenVersion) });
 });
 
 /** Web client ID plus the Android/iOS client IDs (GOOGLE_CLIENT_IDS, comma-separated). */
@@ -50,12 +52,12 @@ function googleAudiences() {
 }
 
 /** Website: sets the login cookie. Apps ({ app: true }): returns the token for the app to keep. */
-function finishLogin(res: Response, userId: string, app: boolean) {
+function finishLogin(res: Response, user: { id: string; tokenVersion: number }, app: boolean) {
   if (app) {
-    res.set("Cache-Control", "no-store").json({ ok: true, token: signToken(userId) });
+    res.set("Cache-Control", "no-store").json({ ok: true, token: signToken(user.id, user.tokenVersion) });
     return;
   }
-  setSessionCookie(res, userId);
+  setSessionCookie(res, user);
   res.json({ ok: true });
 }
 
@@ -91,7 +93,7 @@ authRouter.post("/auth/google", loginFloodLimiter, failedLoginLimiter, async (re
     create: { googleId: payload.sub, email, avatarUrl: payload.picture, firstName: payload.given_name },
     update: { email, avatarUrl: payload.picture },
   });
-  finishLogin(res, user.id, req.body?.app === true);
+  finishLogin(res, user, req.body?.app === true);
 });
 
 /* Sign in with Apple: the App Store requires it next to Google sign-in. */
@@ -124,7 +126,7 @@ authRouter.post("/auth/apple", loginFloodLimiter, failedLoginLimiter, async (req
     return;
   }
   const existing = await prisma.user.findFirst({ where: { appleId: sub } });
-  if (existing) return finishLogin(res, existing.id, body.data.app === true);
+  if (existing) return finishLogin(res, existing, body.data.app === true);
 
   // Apple sends the email only the first time, and it may be a private relay address.
   const email = typeof claims.email === "string" ? claims.email.toLowerCase() : null;
@@ -137,12 +139,12 @@ authRouter.post("/auth/apple", loginFloodLimiter, failedLoginLimiter, async (req
     return;
   }
   const user = await prisma.user.create({ data: { appleId: sub, email, firstName: body.data.firstName || null } });
-  finishLogin(res, user.id, body.data.app === true);
+  finishLogin(res, user, body.data.app === true);
 });
 
 /** Photo links in the apps carry this short-lived token, since images can't send a login header. */
 authRouter.get("/auth/media-token", requireUser, limitPerMember("tokens"), (_req, res) => {
-  res.set("Cache-Control", "no-store").json({ token: signMediaToken(res.locals.user.id) });
+  res.set("Cache-Control", "no-store").json({ token: signMediaToken(res.locals.user.id, res.locals.user.tokenVersion) });
 });
 
 /** Deletes the account and everything in it. Required by both app stores. */
@@ -232,7 +234,7 @@ authRouter.post("/auth/email/verify", loginFloodLimiter, failedLoginLimiter, asy
   await redis.del(codeKey(email));
   // Owning the inbox proves it's them, so this also signs in someone who joined with Google using the same email.
   const user = await prisma.user.upsert({ where: { email }, create: { email }, update: {} });
-  finishLogin(res, user.id, body.data.app === true);
+  finishLogin(res, user, body.data.app === true);
 });
 
 authRouter.post("/auth/dev", async (req, res) => {
@@ -250,10 +252,13 @@ authRouter.post("/auth/dev", async (req, res) => {
     create: { googleId: `dev:${email.data}`, email: email.data },
     update: {},
   });
-  finishLogin(res, user.id, req.body?.app === true);
+  finishLogin(res, user, req.body?.app === true);
 });
 
-authRouter.post("/auth/logout", (_req, res) => {
+/** Ends this login for good, not just in this browser: the token itself stops working. */
+authRouter.post("/auth/logout", async (req, res) => {
+  const found = tokenFrom(req);
+  if (found) await revokeToken(found.token).catch(console.error);
   clearSessionCookie(res);
   res.json({ ok: true });
 });

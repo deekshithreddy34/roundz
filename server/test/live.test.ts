@@ -516,6 +516,11 @@ describe("suspension", () => {
     let disconnected = false;
     c.s.on("disconnect", () => (disconnected = true));
     await http().patch(`/api/admin/members/${bad.id}`).set(as(admin)).send({ status: "REJECTED" });
+    // Their short-lived socket token can't be used to come straight back.
+    const back = connect(url, { transports: ["websocket"], reconnection: false, forceNew: true, auth: { token: signSocketToken(bad.id) } });
+    const refused = await new Promise<string>((ok) => back.on("connect_error", (e) => ok(e.message)).on("connect", () => ok("connected")));
+    back.close();
+    expect(refused).not.toBe("connected");
     await until(() => disconnected, 3000, "kick");
     expect((await join(bad)).error).toBe("not_allowed");
   });

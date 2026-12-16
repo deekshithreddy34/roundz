@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { RoundStage } from "@prisma/client";
 import { prisma } from "../db.js";
 import { createRedis, redis } from "../redis.js";
-import { COOKIE, isReadyMember, readCookie, verifyToken } from "../auth.js";
+import { COOKIE, isReadyMember, readCookie, userFromToken } from "../auth.js";
 import { k } from "./keys.js";
 import { INTRO_MAX_CHARS, RECONNECT_GRACE_MS } from "./config.js";
 import { currentSession, isLive } from "./sessions.js";
@@ -65,8 +65,9 @@ export function attachSockets(httpServer: HttpServer) {
   /* ----- who can connect: approved members with a finished profile ----- */
   io.use(async (socket, next) => {
     const fromAuth = typeof socket.handshake.auth?.token === "string" ? socket.handshake.auth.token : "";
-    const userId = fromAuth ? verifyToken(fromAuth, ["session", "socket"]) : verifyToken(readCookie(socket.handshake.headers.cookie, COOKIE) ?? "");
-    const user = userId ? await prisma.user.findUnique({ where: { id: userId } }) : null;
+    const user = fromAuth
+      ? await userFromToken(fromAuth, ["session", "socket"])
+      : await userFromToken(readCookie(socket.handshake.headers.cookie, COOKIE) ?? "");
     if (!user || !(await isReadyMember(user))) {
       next(new Error("not_allowed"));
       return;
