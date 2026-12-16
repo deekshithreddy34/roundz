@@ -54,10 +54,7 @@ adminRouter.patch("/members/:id", async (req, res) => {
     res.status(400).json({ error: "Can't approve someone without 3 photos" });
     return;
   }
-  if (status === "REJECTED") {
-    await signOutEverywhere(id);
-    await live.kick(id).catch(console.error);
-  }
+  if (status === "REJECTED") await signOutEverywhere(id);
   const updated = await prisma.user.update({
     where: { id },
     data: {
@@ -67,6 +64,8 @@ adminRouter.patch("/members/:id", async (req, res) => {
     },
     select: { id: true, status: true },
   });
+  // Anyone who is no longer approved leaves the live table and their chats at once.
+  if (status !== "APPROVED") await live.kick(id).catch(console.error);
   res.json(updated);
 });
 

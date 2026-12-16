@@ -1,6 +1,6 @@
 import { createServer, type Server as HttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { io as connect, type Socket } from "socket.io-client";
 import type { Server } from "socket.io";
 import { createApp } from "../src/app.js";
@@ -489,6 +489,36 @@ describe("chat", () => {
     expect(await prisma.message.count()).toBe(30);
     // The other person is counted separately.
     expect(await emit(b, "chat:send", { matchId: match.id, body: "hi" })).toEqual({ ok: true });
+  });
+
+  it("an open connection stops working once approval is withdrawn", async () => {
+    const { a, b, wen, match } = await matched();
+    let gone = false;
+    a.s.on("disconnect", () => (gone = true));
+    // Even without the admin screen's kick (a change made straight in the database, say):
+    await prisma.user.update({ where: { id: wen.id }, data: { status: "CHANGES_REQUESTED" } });
+    expect(await emit(a, "chat:send", { matchId: match.id, body: "still here?" })).toEqual({ ok: false, error: "not_allowed" });
+    await until(() => gone, 2000, "disconnect");
+    expect(await prisma.message.count()).toBe(0);
+    expect(b.messages).toHaveLength(0);
+  });
+
+  it("asking a connected member for changes takes them off the live table at once", async () => {
+    const { a, wen } = await matched();
+    const admin = await makeAdmin();
+    let gone = false;
+    a.s.on("disconnect", () => (gone = true));
+    await http().patch(`/api/admin/members/${wen.id}`).set(as(admin)).send({ status: "CHANGES_REQUESTED" });
+    await until(() => gone, 3000, "kick");
+  });
+
+  it("never sends the app the inside of a server error", async () => {
+    await liveSession();
+    const c = await join(await makeUser());
+    const spy = vi.spyOn(prisma.user, "findUniqueOrThrow").mockRejectedValueOnce(new Error("connection to db-host-17:5432 refused"));
+    const answer = await emit(c, "room:join", {});
+    spy.mockRestore();
+    expect(answer).toEqual({ ok: false, error: "Something went wrong" });
   });
 
   it("refuses an empty message, or a chat that isn't mine", async () => {
