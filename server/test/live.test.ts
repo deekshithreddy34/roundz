@@ -1,6 +1,6 @@
 import { createServer, type Server as HttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { io as connect, type Socket } from "socket.io-client";
 import type { Server } from "socket.io";
 import { createApp } from "../src/app.js";
@@ -205,6 +205,37 @@ describe("taking a seat and pairing", () => {
     expect(partnerOf(b)?.firstName).toBe("Wen");
     expect(JSON.stringify(a.states)).not.toMatch(/"lat"|"lng"|77\.6/);
     expect(a.last()?.round?.stage).toBe("INTRO");
+  });
+
+  it("answers an event sent the instant the connection opens (a letter held while offline isn't lost)", async () => {
+    await liveSession();
+    const wen = await makeUser();
+    for (let i = 0; i < 5; i++) {
+      const s = connect(url, { transports: ["websocket"], reconnection: false, forceNew: true, auth: { token: signSocketToken(wen.id) } });
+      clients.push(s);
+      // Queued before the connection is open, so it is sent the moment it opens, like a reconnect.
+      const answer = new Promise((r) => s.emit("round:vote", { choice: "MAYBE" }, r));
+      await expect(Promise.race([answer, sleep(3000).then(() => "no answer")])).resolves.toMatchObject({ ok: false });
+      s.close();
+    }
+  });
+
+  it("keeps the distance label fixed for the round, however the partner moves their own location", async () => {
+    await liveSession();
+    const wen = await makeUser({ firstName: "Wen", lat: 17.45, lng: 78.38 });
+    const raj = await makeMan({ firstName: "Raj", lat: 17.45, lng: 78.42 });
+    const a = await join(wen);
+    const b = await join(raj);
+    await sit(a);
+    await sit(b);
+    await until(() => a.last()?.round && b.last()?.round, 3000, "round");
+    expect(partnerOf(b)?.distance).toBe("Under 5 km away");
+    // Raj moves his saved location right next to Wen, then far away: the label must not change.
+    for (const spot of [{ lat: 17.45, lng: 78.38 }, { lat: 28.6, lng: 77.2 }]) {
+      await http().put("/api/me/location").set(as(raj)).send(spot);
+      const st = (await http().get("/api/room/state").set(as(raj))).body;
+      expect(st.round.partner.distance).toBe("Under 5 km away");
+    }
   });
 
   it("doesn't pair people who don't fit", async () => {
@@ -450,6 +481,46 @@ describe("chat", () => {
     expect(await prisma.message.count()).toBe(1);
   });
 
+  it("stops one person flooding a chat, without blocking normal chatting", async () => {
+    const { a, b, match } = await matched();
+    const answers = await Promise.all(Array.from({ length: 40 }, (_, i) => emit(a, "chat:send", { matchId: match.id, body: `msg ${i}` })));
+    expect(answers.filter((x) => x.ok)).toHaveLength(30);
+    expect(answers.find((x) => !x.ok)?.error).toMatch(/doing that a lot/);
+    expect(await prisma.message.count()).toBe(30);
+    // The other person is counted separately.
+    expect(await emit(b, "chat:send", { matchId: match.id, body: "hi" })).toEqual({ ok: true });
+  });
+
+  it("an open connection stops working once approval is withdrawn", async () => {
+    const { a, b, wen, match } = await matched();
+    let gone = false;
+    a.s.on("disconnect", () => (gone = true));
+    // Even without the admin screen's kick (a change made straight in the database, say):
+    await prisma.user.update({ where: { id: wen.id }, data: { status: "CHANGES_REQUESTED" } });
+    expect(await emit(a, "chat:send", { matchId: match.id, body: "still here?" })).toEqual({ ok: false, error: "not_allowed" });
+    await until(() => gone, 2000, "disconnect");
+    expect(await prisma.message.count()).toBe(0);
+    expect(b.messages).toHaveLength(0);
+  });
+
+  it("asking a connected member for changes takes them off the live table at once", async () => {
+    const { a, wen } = await matched();
+    const admin = await makeAdmin();
+    let gone = false;
+    a.s.on("disconnect", () => (gone = true));
+    await http().patch(`/api/admin/members/${wen.id}`).set(as(admin)).send({ status: "CHANGES_REQUESTED" });
+    await until(() => gone, 3000, "kick");
+  });
+
+  it("never sends the app the inside of a server error", async () => {
+    await liveSession();
+    const c = await join(await makeUser());
+    const spy = vi.spyOn(prisma.user, "findUniqueOrThrow").mockRejectedValueOnce(new Error("connection to db-host-17:5432 refused"));
+    const answer = await emit(c, "room:join", {});
+    spy.mockRestore();
+    expect(answer).toEqual({ ok: false, error: "Something went wrong" });
+  });
+
   it("refuses an empty message, or a chat that isn't mine", async () => {
     const { a, match } = await matched();
     expect((await emit(a, "chat:send", { matchId: match.id, body: "  " })).ok).toBe(false);
@@ -475,6 +546,11 @@ describe("suspension", () => {
     let disconnected = false;
     c.s.on("disconnect", () => (disconnected = true));
     await http().patch(`/api/admin/members/${bad.id}`).set(as(admin)).send({ status: "REJECTED" });
+    // Their short-lived socket token can't be used to come straight back.
+    const back = connect(url, { transports: ["websocket"], reconnection: false, forceNew: true, auth: { token: signSocketToken(bad.id) } });
+    const refused = await new Promise<string>((ok) => back.on("connect_error", (e) => ok(e.message)).on("connect", () => ok("connected")));
+    back.close();
+    expect(refused).not.toBe("connected");
     await until(() => disconnected, 3000, "kick");
     expect((await join(bad)).error).toBe("not_allowed");
   });

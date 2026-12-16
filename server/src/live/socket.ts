@@ -5,13 +5,17 @@ import { z } from "zod";
 import type { RoundStage } from "@prisma/client";
 import { prisma } from "../db.js";
 import { createRedis, redis } from "../redis.js";
-import { COOKIE, isReadyMember, readCookie, verifyToken } from "../auth.js";
+import { COOKIE, isReadyMember, readCookie, userFromToken } from "../auth.js";
 import { k } from "./keys.js";
 import { INTRO_MAX_CHARS, RECONNECT_GRACE_MS } from "./config.js";
 import { currentSession, isLive } from "./sessions.js";
 import { ageBandLabel, ageOn, fitsAgeBand, normalizeUsername, usernameProblem } from "../identity.js";
 import { isBlockedBetween } from "../safety.js";
 import { allowedOrigins } from "../origins.js";
+import { allow, TOO_MANY, type LimitName } from "../limits.js";
+
+/** A refusal whose message is written for the member and is safe to show them. */
+class Refusal extends Error {}
 import {
   applyBlock, computeState, expireRound, joinRoom, leaveRoom, newNotify, pairRoom, pairWaiting, RoomBusyError, submitIntro, vote,
   type Notify, type Profile,
@@ -64,8 +68,9 @@ export function attachSockets(httpServer: HttpServer) {
   /* ----- who can connect: approved members with a finished profile ----- */
   io.use(async (socket, next) => {
     const fromAuth = typeof socket.handshake.auth?.token === "string" ? socket.handshake.auth.token : "";
-    const userId = fromAuth ? verifyToken(fromAuth, ["session", "socket"]) : verifyToken(readCookie(socket.handshake.headers.cookie, COOKIE) ?? "");
-    const user = userId ? await prisma.user.findUnique({ where: { id: userId } }) : null;
+    const user = fromAuth
+      ? await userFromToken(fromAuth, ["session", "socket"])
+      : await userFromToken(readCookie(socket.handshake.headers.cookie, COOKIE) ?? "");
     if (!user || !(await isReadyMember(user))) {
       next(new Error("not_allowed"));
       return;
@@ -81,6 +86,7 @@ export function attachSockets(httpServer: HttpServer) {
       placeKey: user.placeKey,
     };
     socket.data.user = profile;
+    socket.data.version = user.tokenVersion;
     next();
   });
 
@@ -130,48 +136,72 @@ export function attachSockets(httpServer: HttpServer) {
     sweepingPairs = false;
   }, 5_000);
 
+  /**
+   * Checked on every action, not only when connecting: a member whose approval is withdrawn, or who
+   * is signed out everywhere, is stopped at their next action and disconnected.
+   */
+  async function stillAllowed(socket: Socket, ack?: Ack) {
+    const now = await prisma.user.findUnique({ where: { id: socket.data.user.id }, select: { status: true, tokenVersion: true } });
+    if (now?.status === "APPROVED" && now.tokenVersion === socket.data.version) return true;
+    ack?.({ ok: false, error: "not_allowed" });
+    socket.disconnect(true);
+    return false;
+  }
+
   /** Wraps a handler: runs it, answers the client's ack, and never crashes the socket. */
-  function handle<T>(socket: Socket, schema: z.ZodType<T>, fn: (data: T, user: Profile, n: Notify) => Promise<void | Record<string, unknown>>) {
+  function handle<T>(socket: Socket, limit: LimitName, schema: z.ZodType<T>, fn: (data: T, user: Profile, n: Notify) => Promise<void | Record<string, unknown>>) {
     return async (raw: unknown, ack?: Ack) => {
+      if (!(await allow(limit, socket.data.user.id))) {
+        ack?.({ ok: false, error: TOO_MANY });
+        return;
+      }
+      if (!(await stillAllowed(socket, ack))) return;
       const parsed = schema.safeParse(raw ?? {});
       if (!parsed.success) {
         ack?.({ ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" });
         return;
       }
+      // Counted at the start and the end, so the first snapshot can tell an action overlapped it.
+      socket.data.actions = (socket.data.actions ?? 0) + 1;
       try {
         const extra = await run((n) => fn(parsed.data, socket.data.user, n));
         ack?.({ ok: true, ...(extra ?? {}) });
       } catch (err) {
-        console.error(err);
-        ack?.({ ok: false, error: err instanceof Error ? err.message : "Something went wrong" });
+        // Only our own messages go back to the app; anything else (a database error, say) stays in the log.
+        const friendly = err instanceof Refusal || err instanceof RoomBusyError;
+        if (!friendly) console.error(err);
+        ack?.({ ok: false, error: friendly ? err.message : "Something went wrong" });
+      } finally {
+        socket.data.actions += 1;
       }
     };
   }
 
-  io.on("connection", async (socket) => {
+  io.on("connection", (socket) => {
     const user: Profile = socket.data.user;
     socket.join(userRoom(user.id));
-    socket.emit("state", await computeState(await currentSession(), user.id));
+    // Every handler is attached before anything is awaited. A letter, vote or message the app held
+    // while offline arrives the instant it reconnects, and must not land before anyone is listening.
 
     socket.on(
       "room:join",
       // `near`: "someone in mind", a member's @username. Answers { waiting: true } until a chair at their table is free.
-      handle(socket, z.object({ near: z.string().max(40).optional() }), async (d, u, n) => {
+      handle(socket, "join", z.object({ near: z.string().max(40).optional() }), async (d, u, n) => {
         const session = await currentSession();
-        if (!session || !isLive(session)) throw new Error("The session isn't open right now");
+        if (!session || !isLive(session)) throw new Refusal("The session isn't open right now");
         let nearId: string | undefined;
         if (d.near?.trim()) {
           const name = normalizeUsername(d.near);
           const problem = usernameProblem(name);
-          if (problem) throw new Error(problem);
+          if (problem) throw new Refusal(problem);
           const target = await prisma.user.findUnique({ where: { username: name }, select: { id: true, status: true } });
-          if (!target || target.status !== "APPROVED") throw new Error("No member has that username");
-          if (target.id === u.id) throw new Error("That's you");
+          if (!target || target.status !== "APPROVED") throw new Refusal("No member has that username");
+          if (target.id === u.id) throw new Refusal("That's you");
           nearId = target.id;
         }
         const { birthDate } = await prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { birthDate: true } });
         if (!birthDate || !fitsAgeBand(ageOn(birthDate), session)) {
-          throw new Error(`This session is for ${ageBandLabel(session)!.toLowerCase()}`);
+          throw new Refusal(`This session is for ${ageBandLabel(session)!.toLowerCase()}`);
         }
         const seated = await joinRoom(session, u, n, nearId);
         if (!seated) return { waiting: true };
@@ -182,7 +212,7 @@ export function attachSockets(httpServer: HttpServer) {
 
     socket.on(
       "room:leave",
-      handle(socket, z.object({}), async (_d, u, n) => {
+      handle(socket, "leave", z.object({}), async (_d, u, n) => {
         const session = await currentSession();
         if (session) await leaveRoom(session, u.id, n);
       }),
@@ -192,6 +222,7 @@ export function attachSockets(httpServer: HttpServer) {
       "round:intro",
       handle(
         socket,
+        "intro",
         z.object({ text: z.string().trim().min(1, "Write something first").max(INTRO_MAX_CHARS) }),
         async (d, u, n) => {
           const session = await currentSession();
@@ -202,7 +233,7 @@ export function attachSockets(httpServer: HttpServer) {
 
     socket.on(
       "round:vote",
-      handle(socket, z.object({ choice: z.enum(["LIKE", "PASS"]) }), async (d, u, n) => {
+      handle(socket, "vote", z.object({ choice: z.enum(["LIKE", "PASS"]) }), async (d, u, n) => {
         const session = await currentSession();
         if (session) await vote(session, u.id, d.choice, n);
       }),
@@ -210,6 +241,11 @@ export function attachSockets(httpServer: HttpServer) {
 
     /* ----- chat ----- */
     socket.on("chat:send", async (raw: unknown, ack?: Ack) => {
+      if (!(await allow("chat", user.id))) {
+        ack?.({ ok: false, error: TOO_MANY });
+        return;
+      }
+      if (!(await stillAllowed(socket, ack))) return;
       const parsed = z.object({ matchId: z.string(), body: z.string().trim().min(1).max(2000) }).safeParse(raw);
       if (!parsed.success) {
         ack?.({ ok: false, error: "Message can't be empty" });
@@ -230,6 +266,20 @@ export function attachSockets(httpServer: HttpServer) {
       io.to([userRoom(match.userAId), userRoom(match.userBId)]).emit("chat:message", message);
       ack?.({ ok: true });
     });
+
+    // The first snapshot goes out last, once the handlers above are listening. If an action ran
+    // while it was being worked out, work it out again, so an older snapshot never follows a newer one.
+    void (async () => {
+      for (let tries = 0; tries < 5; tries++) {
+        const before = socket.data.actions ?? 0;
+        const state = await computeState(await currentSession(), user.id);
+        if ((socket.data.actions ?? 0) === before && before % 2 === 0) {
+          socket.emit("state", state);
+          return;
+        }
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    })().catch(console.error);
   });
 
   /* ----- deadlines: any server may pick one up, but ZREM lets only one handle it ----- */

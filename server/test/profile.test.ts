@@ -173,7 +173,22 @@ describe("where you spend your days", () => {
 });
 
 describe("location", () => {
-  it("saves the exact location with a date, and removes it", async () => {
+  it("keeps a saved location only to about 1 km (2 decimal places)", async () => {
+    const u = await makeUser();
+    expect((await http().put("/api/me/location").set(as(u)).send({ lat: 17.447312, lng: 78.382149 })).status).toBe(200);
+    expect(await prisma.user.findUnique({ where: { id: u.id } })).toMatchObject({ lat: 17.45, lng: 78.38 });
+  });
+
+  it("limits how often a location can be saved, so it can't be used to probe a partner's distance", async () => {
+    const u = await makeUser();
+    for (let i = 0; i < 10; i++) {
+      expect((await http().put("/api/me/location").set(as(u)).send({ lat: 12.9 + i / 100, lng: 77.5 })).status).toBe(200);
+    }
+    expect((await http().put("/api/me/location").set(as(u)).send({ lat: 13.5, lng: 77.5 })).status).toBe(429);
+    expect(await prisma.user.findUnique({ where: { id: u.id } })).toMatchObject({ lat: 12.99 });
+  });
+
+  it("saves the location with a date, and removes it", async () => {
     const u = await makeUser();
     expect((await http().put("/api/me/location").set(as(u)).send({ lat: 12.97, lng: 77.59 })).status).toBe(200);
     let saved = await prisma.user.findUnique({ where: { id: u.id } });

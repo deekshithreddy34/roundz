@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { prisma } from "../src/db.js";
 import { defaultTheme } from "../src/themes.js";
+import { signMediaToken, signSocketToken, signToken } from "../src/auth.js";
 import { as, http, liveSession, makeAdmin, makeMan, makeMatch, makeTheme, makeUser } from "./helpers.js";
 
 const { id: _id, ...themeInput } = defaultTheme;
@@ -71,6 +72,27 @@ describe("reviewing members", () => {
     expect((await http().patch(`/api/admin/members/${u.id}`).set(as(admin)).send({ status: "BANNED" })).status).toBe(400);
   });
 
+  it("signs a suspended member out everywhere: logins, photo links and the live table", async () => {
+    const admin = await makeAdmin();
+    const u = await makeUser();
+    const media = signMediaToken(u.id);
+    const socket = signSocketToken(u.id);
+    expect((await http().put("/api/me/bio").set(as(u)).send({ bio: "hello" })).status).toBe(200);
+    await http().patch(`/api/admin/members/${u.id}`).set(as(admin)).send({ status: "REJECTED" });
+    expect((await http().get("/api/me").set(as(u))).status).toBe(401);
+    expect((await http().put("/api/me/bio").set(as(u)).send({ bio: "still here" })).status).toBe(401);
+    const photo = await prisma.photo.findFirst({ where: { userId: u.id } });
+    expect((await http().get(`/api/photos/${photo!.id}?mt=${media}`)).status).toBe(401);
+    expect(socket).toBeTruthy(); // the live table refusing it is covered in live.test.ts
+  });
+
+  it("asking for changes doesn't sign anyone out", async () => {
+    const admin = await makeAdmin();
+    const u = await makeUser();
+    await http().patch(`/api/admin/members/${u.id}`).set(as(admin)).send({ status: "CHANGES_REQUESTED" });
+    expect((await http().get("/api/me").set(as(u))).status).toBe(200);
+  });
+
   it("counts members by gender and status", async () => {
     const admin = await makeAdmin(); // approved woman
     await makeMan({ status: "PENDING" });
@@ -135,7 +157,9 @@ describe("reports queue", () => {
     await http().patch(`/api/admin/reports/${r.id}`).set(as(admin)).send({ action: "SUSPEND" });
     expect((await prisma.user.findUnique({ where: { id: b.id } }))!.status).toBe("REJECTED");
     expect(await prisma.report.count({ where: { status: "OPEN" } })).toBe(0);
-    expect((await http().get("/api/matches").set(as(b))).status).toBe(403);
+    // Their old logins stop working at once; even after signing in again they can't use the app.
+    expect((await http().get("/api/matches").set(as(b))).status).toBe(401);
+    expect((await http().get("/api/matches").set("Authorization", `Bearer ${signToken(b.id, 1)}`)).status).toBe(403);
   });
 
   it("refuses an unknown action or report", async () => {

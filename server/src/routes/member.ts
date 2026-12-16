@@ -9,6 +9,7 @@ import { currentSession } from "../live/sessions.js";
 import { blockedIds, isBlockedBetween } from "../safety.js";
 import { photoUrl } from "../photos/service.js";
 import { ageOn } from "../identity.js";
+import { limitPerMember } from "../limits.js";
 
 export const memberRouter = Router();
 
@@ -72,12 +73,13 @@ memberRouter.get("/matches/:id/messages", async (req, res) => {
     res.status(404).json({ error: "Chat not found" });
     return;
   }
-  const messages = await prisma.message.findMany({
+  // The newest 500, shown oldest first (it used to be the oldest 500, so new messages went missing).
+  const newest = await prisma.message.findMany({
     where: { matchId: match.id },
-    orderBy: { createdAt: "asc" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 500,
   });
-  res.json({ partner: toPartner(match.userAId === me ? match.userB : match.userA), messages });
+  res.json({ partner: toPartner(match.userAId === me ? match.userB : match.userA), messages: newest.reverse() });
 });
 
 /* ---------- Safety: block and report ---------- */
@@ -93,7 +95,7 @@ async function block(me: string, other: string) {
   await live.block(me, other).catch(console.error);
 }
 
-memberRouter.post("/blocks", async (req, res) => {
+memberRouter.post("/blocks", limitPerMember("block"), async (req, res) => {
   const me = res.locals.user.id as string;
   const body = targetSchema.safeParse(req.body);
   if (!body.success || body.data.userId === me || !(await haveMet(me, body.data.userId))) {
@@ -130,7 +132,7 @@ const reportSchema = z.object({
 });
 
 /** Reporting also blocks, so the person who reported never sees them again. */
-memberRouter.post("/reports", async (req, res) => {
+memberRouter.post("/reports", limitPerMember("report"), async (req, res) => {
   const me = res.locals.user.id as string;
   const body = reportSchema.safeParse(req.body);
   if (!body.success) {

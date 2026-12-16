@@ -35,6 +35,20 @@ describe("uploading photos", () => {
     expect(res.body.error).toMatch(/isn't a photo/);
   });
 
+  it("refuses image types that aren't everyday photos (GIF, TIFF, SVG)", async () => {
+    const u = await makeUser({ photos: 0 });
+    const base = sharp({ create: { width: 1200, height: 1500, channels: 3, background: "#88a" } });
+    for (const img of [await base.clone().gif().toBuffer(), await base.clone().tiff().toBuffer()]) {
+      const res = await upload(u, img);
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(/isn't a photo/);
+    }
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1500"><rect width="100%" height="100%"/></svg>');
+    expect((await upload(u, svg)).status).toBe(400);
+    expect((await upload(u, await base.clone().png().toBuffer())).status).toBe(201);
+    expect((await upload(u, await base.clone().webp().toBuffer())).status).toBe(201);
+  });
+
   it("refuses a missing file", async () => {
     const u = await makeUser({ photos: 0 });
     const res = await http().post("/api/me/photos").set(as(u)).field("x", "y");

@@ -2,7 +2,7 @@ import { Router } from "express";
 import { ageBandProblem, ageOn } from "../identity.js";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { requireAdmin, requireUser } from "../auth.js";
+import { requireAdmin, requireUser, signOutEverywhere } from "../auth.js";
 import { themeInputSchema } from "../themes.js";
 import { clearSessionCache } from "../live/sessions.js";
 import { photoUrl, REQUIRED_PHOTOS } from "../photos/service.js";
@@ -54,7 +54,7 @@ adminRouter.patch("/members/:id", async (req, res) => {
     res.status(400).json({ error: "Can't approve someone without 3 photos" });
     return;
   }
-  if (status === "REJECTED") await live.kick(id).catch(console.error);
+  if (status === "REJECTED") await signOutEverywhere(id);
   const updated = await prisma.user.update({
     where: { id },
     data: {
@@ -64,6 +64,8 @@ adminRouter.patch("/members/:id", async (req, res) => {
     },
     select: { id: true, status: true },
   });
+  // Anyone who is no longer approved leaves the live table and their chats at once.
+  if (status !== "APPROVED") await live.kick(id).catch(console.error);
   res.json(updated);
 });
 
@@ -146,6 +148,7 @@ adminRouter.patch("/reports/:id", async (req, res) => {
   const { action, note } = body.data;
   if (action === "SUSPEND") {
     await prisma.user.update({ where: { id: report.reportedId }, data: { status: "REJECTED", reviewedAt: new Date(), reviewNote: null } });
+    await signOutEverywhere(report.reportedId);
     await live.kick(report.reportedId).catch(console.error);
   }
   // Suspending closes every open report against that person.

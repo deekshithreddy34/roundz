@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import jwt from "jsonwebtoken";
 import { appleVerifier, googleVerifier } from "../src/routes/auth.js";
+import { redis } from "../src/redis.js";
 import { prisma } from "../src/db.js";
 import { signMediaToken, signSocketToken, verifyToken } from "../src/auth.js";
 import { as, cookieFor, http, makeUser } from "./helpers.js";
@@ -150,6 +152,31 @@ describe("staying signed in", () => {
     expect(res.status).toBe(200);
     expect(res.headers["set-cookie"]?.[0]).toMatch(/rz_session=;/);
   });
+
+  it("signing out ends that login for good, but not the member's other devices", async () => {
+    const phone = (await http().post("/api/auth/dev").send({ email: "two@test.local", app: true })).body.token;
+    const laptop = (await http().post("/api/auth/dev").send({ email: "two@test.local", app: true })).body.token;
+    expect((await http().post("/api/auth/logout").set("Authorization", `Bearer ${phone}`).send({})).status).toBe(200);
+    expect((await http().get("/api/me").set("Authorization", `Bearer ${phone}`)).status).toBe(401);
+    expect((await http().get("/api/me").set("Authorization", `Bearer ${laptop}`)).status).toBe(200);
+  });
+
+  it("a copied website cookie stops working once that browser signs out", async () => {
+    const login = await http().post("/api/auth/dev").send({ email: "web@test.local" });
+    const cookie = login.headers["set-cookie"]![0].split(";")[0];
+    expect((await http().get("/api/me").set("Cookie", cookie)).status).toBe(200);
+    await http().post("/api/auth/logout").set("Cookie", cookie).send({});
+    expect((await http().get("/api/me").set("Cookie", cookie)).status).toBe(401);
+  });
+
+  it("keeps members signed in with tokens issued before this change", async () => {
+    const u = await makeUser();
+    const old = jwt.sign({ sub: u.id }, process.env.JWT_SECRET!, { expiresIn: "30d" });
+    expect((await http().get("/api/me").set("Authorization", `Bearer ${old}`)).status).toBe(200);
+    // Such a token has no id of its own, so signing it out signs that member out everywhere.
+    await http().post("/api/auth/logout").set("Authorization", `Bearer ${old}`).send({});
+    expect((await http().get("/api/me").set("Authorization", `Bearer ${old}`)).status).toBe(401);
+  });
 });
 
 describe("local test sign-in", () => {
@@ -164,6 +191,23 @@ describe("local test sign-in", () => {
     const res = await http().post("/api/auth/dev").send({ email: "a@b.c" });
     vi.unstubAllEnvs();
     expect(res.status).toBe(404);
+  });
+});
+
+describe("limits for each member", () => {
+  it("stops a script hammering username lookups, but not the person next to them", async () => {
+    const a = await makeUser();
+    const b = await makeUser();
+    for (let i = 0; i < 60; i++) expect((await http().get(`/api/me/username-check?name=name${i}`).set(as(a))).status).toBe(200);
+    const blocked = await http().get("/api/me/username-check?name=another").set(as(a));
+    expect(blocked.status).toBe(429);
+    expect((await http().get("/api/me/username-check?name=another").set(as(b))).status).toBe(200);
+  });
+
+  it("keeps counts in Redis, so a restart doesn't reset them", async () => {
+    const a = await makeUser();
+    await http().get("/api/me/username-check?name=someone").set(as(a));
+    expect(await redis.get(`limit:usernameCheck:${a.id}`)).toBe("1");
   });
 });
 
@@ -190,5 +234,15 @@ describe("sign-in limit on shared Wi-Fi", () => {
     // Someone on a different network isn't affected.
     vi.spyOn(googleVerifier, "verify").mockResolvedValue(googlePayload() as never);
     expect((await from("198.51.100.7").post({ credential: "google-id-token" })).status).toBe(200);
+  });
+
+  it("gives people who reach the API through the same Vercel address their own counts", async () => {
+    vi.spyOn(googleVerifier, "verify").mockRejectedValue(new Error("bad token"));
+    // Website traffic: X-Forwarded-For is "<visitor>, <Vercel>", and the server sees the Vercel address.
+    const viaVercel = (visitor: string) => ({ post: (body: object) => http().post("/api/auth/google").set("X-Forwarded-For", `${visitor}, 76.76.21.9`).send(body) });
+    for (let i = 0; i < 50; i++) await viaVercel("203.0.113.66").post({ credential: "forged-token" });
+    expect((await viaVercel("203.0.113.66").post({ credential: "forged-token" })).status).toBe(429);
+    vi.spyOn(googleVerifier, "verify").mockResolvedValue(googlePayload() as never);
+    expect((await viaVercel("198.51.100.7").post({ credential: "google-id-token" })).status).toBe(200);
   });
 });

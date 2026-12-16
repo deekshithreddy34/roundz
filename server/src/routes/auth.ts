@@ -5,14 +5,18 @@ import { z } from "zod";
 import { placeKeyOf } from "../nearby.js";
 import { prisma } from "../db.js";
 import { ageOn, birthDateProblem, formatBirthDate, normalizeUsername, parseBirthDate, usernameProblem } from "../identity.js";
-import { adminEmails, clearSessionCookie, isProfileComplete, requireUser, setSessionCookie, signMediaToken, signSocketToken, signToken } from "../auth.js";
+import {
+  adminEmails, clearSessionCookie, isProfileComplete, requireUser, revokeToken, setSessionCookie, signMediaToken, signSocketToken, signToken, tokenFrom,
+} from "../auth.js";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import type { Response } from "express";
-import { deleteAccount } from "../account.js";
+import type { User } from "@prisma/client";
+import { deleteAccount, keepSuspended } from "../account.js";
 import { listPhotos, photoUrl } from "../photos/service.js";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { redis } from "../redis.js";
 import { mailer, signInCodeEmail } from "../email.js";
+import { limitPerMember, RedisLimitStore, visitorKey } from "../limits.js";
 
 export const authRouter = Router();
 
@@ -25,14 +29,20 @@ const google = new OAuth2Client();
  */
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const tooMany = { error: "Too many sign-in attempts from this network. Please try again in a few minutes." };
+// Counts live in Redis, so they hold across restarts. If Redis can't answer, sign-in still works.
 const failedLoginLimiter = rateLimit({
   windowMs: LOGIN_WINDOW_MS, limit: 50, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false, message: tooMany,
+  keyGenerator: visitorKey, store: new RedisLimitStore("limit:failed-login:"), passOnStoreError: true,
 });
-const loginFloodLimiter = rateLimit({ windowMs: LOGIN_WINDOW_MS, limit: 2000, standardHeaders: false, legacyHeaders: false, message: tooMany });
+// Keyed on req.ip alone, which a caller can't fake (see visitorKey).
+const loginFloodLimiter = rateLimit({
+  windowMs: LOGIN_WINDOW_MS, limit: 2000, standardHeaders: false, legacyHeaders: false, message: tooMany,
+  store: new RedisLimitStore("limit:login-flood:"), passOnStoreError: true,
+});
 
 /** A short-lived token the browser hands to the live connection. */
-authRouter.get("/auth/socket-token", requireUser, (_req, res) => {
-  res.set("Cache-Control", "no-store").json({ token: signSocketToken(res.locals.user.id) });
+authRouter.get("/auth/socket-token", requireUser, limitPerMember("tokens"), (_req, res) => {
+  res.set("Cache-Control", "no-store").json({ token: signSocketToken(res.locals.user.id, res.locals.user.tokenVersion) });
 });
 
 /** Web client ID plus the Android/iOS client IDs (GOOGLE_CLIENT_IDS, comma-separated). */
@@ -43,12 +53,13 @@ function googleAudiences() {
 }
 
 /** Website: sets the login cookie. Apps ({ app: true }): returns the token for the app to keep. */
-function finishLogin(res: Response, userId: string, app: boolean) {
+async function finishLogin(res: Response, found: User, app: boolean) {
+  const user = await keepSuspended(found);
   if (app) {
-    res.set("Cache-Control", "no-store").json({ ok: true, token: signToken(userId) });
+    res.set("Cache-Control", "no-store").json({ ok: true, token: signToken(user.id, user.tokenVersion) });
     return;
   }
-  setSessionCookie(res, userId);
+  setSessionCookie(res, user);
   res.json({ ok: true });
 }
 
@@ -84,7 +95,7 @@ authRouter.post("/auth/google", loginFloodLimiter, failedLoginLimiter, async (re
     create: { googleId: payload.sub, email, avatarUrl: payload.picture, firstName: payload.given_name },
     update: { email, avatarUrl: payload.picture },
   });
-  finishLogin(res, user.id, req.body?.app === true);
+  await finishLogin(res, user, req.body?.app === true);
 });
 
 /* Sign in with Apple: the App Store requires it next to Google sign-in. */
@@ -117,7 +128,7 @@ authRouter.post("/auth/apple", loginFloodLimiter, failedLoginLimiter, async (req
     return;
   }
   const existing = await prisma.user.findFirst({ where: { appleId: sub } });
-  if (existing) return finishLogin(res, existing.id, body.data.app === true);
+  if (existing) return finishLogin(res, existing, body.data.app === true);
 
   // Apple sends the email only the first time, and it may be a private relay address.
   const email = typeof claims.email === "string" ? claims.email.toLowerCase() : null;
@@ -130,16 +141,16 @@ authRouter.post("/auth/apple", loginFloodLimiter, failedLoginLimiter, async (req
     return;
   }
   const user = await prisma.user.create({ data: { appleId: sub, email, firstName: body.data.firstName || null } });
-  finishLogin(res, user.id, body.data.app === true);
+  await finishLogin(res, user, body.data.app === true);
 });
 
 /** Photo links in the apps carry this short-lived token, since images can't send a login header. */
-authRouter.get("/auth/media-token", requireUser, (_req, res) => {
-  res.set("Cache-Control", "no-store").json({ token: signMediaToken(res.locals.user.id) });
+authRouter.get("/auth/media-token", requireUser, limitPerMember("tokens"), (_req, res) => {
+  res.set("Cache-Control", "no-store").json({ token: signMediaToken(res.locals.user.id, res.locals.user.tokenVersion) });
 });
 
 /** Deletes the account and everything in it. Required by both app stores. */
-authRouter.delete("/me", requireUser, async (req, res) => {
+authRouter.delete("/me", requireUser, limitPerMember("deleteAccount"), async (req, res) => {
   if (req.body?.confirm !== "DELETE") {
     res.status(400).json({ error: "Type DELETE to confirm" });
     return;
@@ -225,7 +236,7 @@ authRouter.post("/auth/email/verify", loginFloodLimiter, failedLoginLimiter, asy
   await redis.del(codeKey(email));
   // Owning the inbox proves it's them, so this also signs in someone who joined with Google using the same email.
   const user = await prisma.user.upsert({ where: { email }, create: { email }, update: {} });
-  finishLogin(res, user.id, body.data.app === true);
+  await finishLogin(res, user, body.data.app === true);
 });
 
 authRouter.post("/auth/dev", async (req, res) => {
@@ -243,10 +254,13 @@ authRouter.post("/auth/dev", async (req, res) => {
     create: { googleId: `dev:${email.data}`, email: email.data },
     update: {},
   });
-  finishLogin(res, user.id, req.body?.app === true);
+  await finishLogin(res, user, req.body?.app === true);
 });
 
-authRouter.post("/auth/logout", (_req, res) => {
+/** Ends this login for good, not just in this browser: the token itself stops working. */
+authRouter.post("/auth/logout", async (req, res) => {
+  const found = tokenFrom(req);
+  if (found) await revokeToken(found.token).catch(console.error);
   clearSessionCookie(res);
   res.json({ ok: true });
 });
@@ -285,7 +299,7 @@ const profileSchema = z.object({
   bio: z.string().trim().max(300, "Keep your bio under 300 characters").optional(),
 });
 
-authRouter.put("/me/profile", requireUser, async (req, res) => {
+authRouter.put("/me/profile", requireUser, limitPerMember("profile"), async (req, res) => {
   const parsed = profileSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid input" });
@@ -323,7 +337,7 @@ authRouter.put("/me/profile", requireUser, async (req, res) => {
 });
 
 /** Live check while someone types a username. */
-authRouter.get("/me/username-check", requireUser, async (req, res) => {
+authRouter.get("/me/username-check", requireUser, limitPerMember("usernameCheck"), async (req, res) => {
   const name = normalizeUsername(String(req.query.name ?? ""));
   const problem = usernameProblem(name);
   if (problem) {
@@ -343,7 +357,7 @@ function isUniqueClash(err: unknown) {
 const bioSchema = z.object({ bio: z.string().trim().max(300, "Keep your bio under 300 characters") });
 
 /** Change just the bio, from the profile page. */
-authRouter.put("/me/bio", requireUser, async (req, res) => {
+authRouter.put("/me/bio", requireUser, limitPerMember("profile"), async (req, res) => {
   const parsed = bioSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid input" });
@@ -359,7 +373,7 @@ const placeSchema = z.union([
 ]);
 
 /** Where you spend your days. People from the same place are paired first. */
-authRouter.put("/me/place", requireUser, async (req, res) => {
+authRouter.put("/me/place", requireUser, limitPerMember("profile"), async (req, res) => {
   const parsed = placeSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid place" });
@@ -381,7 +395,7 @@ authRouter.put("/me/place", requireUser, async (req, res) => {
 });
 
 /** Names other members already use, so the same place is spelled the same way. */
-authRouter.get("/places", requireUser, async (req, res) => {
+authRouter.get("/places", requireUser, limitPerMember("places"), async (req, res) => {
   const kind = z.enum(["COLLEGE", "WORK", "HANGOUT"]).safeParse(req.query.kind);
   const q = typeof req.query.q === "string" ? placeKeyOf(req.query.q).slice(0, 40) : "";
   if (!kind.success || q.length < 2) {
@@ -403,6 +417,12 @@ const locationSchema = z.object({
   lng: z.number().min(-180).max(180),
 });
 
+/** Location saves allowed per member per hour. Real use is one save now and then. */
+export const LOCATION_SAVES_PER_HOUR = 10;
+
+/** Rounded to 2 decimal places (about 1 km). Pairing and the distance label never need more. */
+export const roundCoord = (v: number) => Math.round(v * 100) / 100;
+
 /** Saved from the browser, with the member's permission. Never shown to anyone. */
 authRouter.put("/me/location", requireUser, async (req, res) => {
   const parsed = locationSchema.safeParse(req.body);
@@ -410,7 +430,17 @@ authRouter.put("/me/location", requireUser, async (req, res) => {
     res.status(400).json({ error: "That location doesn't look right" });
     return;
   }
-  await prisma.user.update({ where: { id: res.locals.user.id }, data: { ...parsed.data, locationAt: new Date() } });
+  const key = `location-saves:${res.locals.user.id}`;
+  const saves = await redis.incr(key);
+  if (saves === 1) await redis.expire(key, 3600);
+  if (saves > LOCATION_SAVES_PER_HOUR) {
+    res.status(429).json({ error: "You've updated your location a lot just now. Try again later." });
+    return;
+  }
+  await prisma.user.update({
+    where: { id: res.locals.user.id },
+    data: { lat: roundCoord(parsed.data.lat), lng: roundCoord(parsed.data.lng), locationAt: new Date() },
+  });
   res.json({ ok: true });
 });
 

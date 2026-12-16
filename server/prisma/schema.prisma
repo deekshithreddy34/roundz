@@ -28,8 +28,18 @@ enum MemberStatus {
 }
 
 /// Someone who signed in with Google, Apple or an emailed code. New members wait for approval.
+/// A suspended member who deleted their account: one-way fingerprints (SHA-256) of their email and
+/// Google/Apple ids, so signing up again starts suspended. Removed once matched to the new account.
+model SuspendedIdentity {
+  hash      String   @id
+  createdAt DateTime @default(now())
+}
+
 model User {
   id           String        @id @default(cuid())
+  /// Raised to sign this person out everywhere (for example when suspended). Every login token carries
+  /// the number it was issued with, and stops working once it no longer matches.
+  tokenVersion Int           @default(0)
   /// Set when they signed in with Google or Apple. Neither is set for someone who only uses an emailed code.
   googleId     String?       @unique
   appleId      String?
@@ -114,6 +124,9 @@ model Round {
   outcome     RoundOutcome?
   introEndsAt DateTime
   swipeEndsAt DateTime?
+  /// The rough distance label ("Under 5 km away"), worked out once when the pair is made.
+  /// Fixed for the round, so moving your own location can't be used to pin down your partner's.
+  distance    String?
   createdAt   DateTime      @default(now())
   endedAt     DateTime?
   match       Match?
