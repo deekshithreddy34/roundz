@@ -39,7 +39,7 @@ export function Privacy() {
       <ul>
         <li>From Google or Apple sign-in: your email address, name and profile picture link. From email sign-in: your email address.</li>
         <li>What you add: first name, a unique username, date of birth (to check you're 18 or older and show your age), gender, who you'd like to meet, bio, where you spend your days, and 3 photos.</li>
-        <li>Your location, only if you choose to share it on your profile. We keep it exact but never show it to anyone; others only see a rough distance like "under 5 km away".</li>
+        <li>Your location, only if you choose to share it on your profile. We keep it only to about 1 km and never show it to anyone; others only see a rough distance like "under 5 km away".</li>
         <li>What happens in rounds and chats: your letters, likes and passes, matches and messages.</li>
         <li>Safety: people you block and reports you make or that are made about you.</li>
       </ul>

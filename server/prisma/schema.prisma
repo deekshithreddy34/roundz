@@ -114,6 +114,9 @@ model Round {
   outcome     RoundOutcome?
   introEndsAt DateTime
   swipeEndsAt DateTime?
+  /// The rough distance label ("Under 5 km away"), worked out once when the pair is made.
+  /// Fixed for the round, so moving your own location can't be used to pin down your partner's.
+  distance    String?
   createdAt   DateTime      @default(now())
   endedAt     DateTime?
   match       Match?

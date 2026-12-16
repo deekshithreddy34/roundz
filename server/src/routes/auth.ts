@@ -403,6 +403,12 @@ const locationSchema = z.object({
   lng: z.number().min(-180).max(180),
 });
 
+/** Location saves allowed per member per hour. Real use is one save now and then. */
+export const LOCATION_SAVES_PER_HOUR = 10;
+
+/** Rounded to 2 decimal places (about 1 km). Pairing and the distance label never need more. */
+export const roundCoord = (v: number) => Math.round(v * 100) / 100;
+
 /** Saved from the browser, with the member's permission. Never shown to anyone. */
 authRouter.put("/me/location", requireUser, async (req, res) => {
   const parsed = locationSchema.safeParse(req.body);
@@ -410,7 +416,17 @@ authRouter.put("/me/location", requireUser, async (req, res) => {
     res.status(400).json({ error: "That location doesn't look right" });
     return;
   }
-  await prisma.user.update({ where: { id: res.locals.user.id }, data: { ...parsed.data, locationAt: new Date() } });
+  const key = `location-saves:${res.locals.user.id}`;
+  const saves = await redis.incr(key);
+  if (saves === 1) await redis.expire(key, 3600);
+  if (saves > LOCATION_SAVES_PER_HOUR) {
+    res.status(429).json({ error: "You've updated your location a lot just now. Try again later." });
+    return;
+  }
+  await prisma.user.update({
+    where: { id: res.locals.user.id },
+    data: { lat: roundCoord(parsed.data.lat), lng: roundCoord(parsed.data.lng), locationAt: new Date() },
+  });
   res.json({ ok: true });
 });
 

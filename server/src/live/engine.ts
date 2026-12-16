@@ -348,8 +348,12 @@ async function tryPair(session: Session, roomId: string, n: Notify) {
 
 async function startRound(session: Session, roomId: string, a: Profile, b: Profile, n: Notify) {
   const sid = session.id;
+  // The distance label is worked out once, from the saved locations, and never changes during the round.
+  const where = await prisma.user.findMany({ where: { id: { in: [a.id, b.id] } }, select: { id: true, lat: true, lng: true, placeKey: true } });
+  const [wa, wb] = [where.find((u) => u.id === a.id), where.find((u) => u.id === b.id)];
+  const distance = wa && wb ? distanceBand(wa, wb) : null;
   const round = await prisma.round.create({
-    data: { sessionId: sid, roomId, userAId: a.id, userBId: b.id, introEndsAt: new Date(Date.now() + INTRO_MS) },
+    data: { sessionId: sid, roomId, userAId: a.id, userBId: b.id, distance, introEndsAt: new Date(Date.now() + INTRO_MS) },
   });
   await redis
     .multi()
@@ -566,8 +570,8 @@ export async function computeState(session: Session | null, userId: string): Pro
     const round = await prisma.round.findUnique({
       where: { id: roundId },
       include: {
-        userA: { select: { firstName: true, birthDate: true, bio: true, placeKind: true, placeName: true, lat: true, lng: true, placeKey: true, photos } },
-        userB: { select: { firstName: true, birthDate: true, bio: true, placeKind: true, placeName: true, lat: true, lng: true, placeKey: true, photos } },
+        userA: { select: { firstName: true, birthDate: true, bio: true, placeKind: true, placeName: true, photos } },
+        userB: { select: { firstName: true, birthDate: true, bio: true, placeKind: true, placeName: true, photos } },
       },
     });
     if (round && round.stage !== "DONE") {
@@ -591,7 +595,7 @@ export async function computeState(session: Session | null, userId: string): Pro
             age: partner.birthDate ? ageOn(partner.birthDate) : null,
             bio: partner.bio,
             place: partner.placeKind && partner.placeName ? { kind: partner.placeKind, name: partner.placeName } : null,
-            distance: distanceBand(mine === "A" ? round.userA : round.userB, partner),
+            distance: round.distance,
             photos: partner.photos.map((p) => photoUrl(p.id)),
           },
           myIntro,

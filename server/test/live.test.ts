@@ -207,6 +207,24 @@ describe("taking a seat and pairing", () => {
     expect(a.last()?.round?.stage).toBe("INTRO");
   });
 
+  it("keeps the distance label fixed for the round, however the partner moves their own location", async () => {
+    await liveSession();
+    const wen = await makeUser({ firstName: "Wen", lat: 17.45, lng: 78.38 });
+    const raj = await makeMan({ firstName: "Raj", lat: 17.45, lng: 78.42 });
+    const a = await join(wen);
+    const b = await join(raj);
+    await sit(a);
+    await sit(b);
+    await until(() => a.last()?.round && b.last()?.round, 3000, "round");
+    expect(partnerOf(b)?.distance).toBe("Under 5 km away");
+    // Raj moves his saved location right next to Wen, then far away: the label must not change.
+    for (const spot of [{ lat: 17.45, lng: 78.38 }, { lat: 28.6, lng: 77.2 }]) {
+      await http().put("/api/me/location").set(as(raj)).send(spot);
+      const st = (await http().get("/api/room/state").set(as(raj))).body;
+      expect(st.round.partner.distance).toBe("Under 5 km away");
+    }
+  });
+
   it("doesn't pair people who don't fit", async () => {
     await liveSession();
     const a = await join(await makeUser());

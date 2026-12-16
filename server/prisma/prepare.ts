@@ -14,6 +14,11 @@ try {
   await prisma.$executeRawUnsafe(`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "username" TEXT`);
   await prisma.$executeRawUnsafe(`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "birthDate" DATE`);
   await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "User_username_key" ON "User"("username")`);
+  // Locations are kept to about 1 km (Dec 2026). Rounds any saved before that; does nothing once done.
+  await prisma.$executeRawUnsafe(
+    `UPDATE "User" SET "lat" = round("lat"::numeric, 2)::float8, "lng" = round("lng"::numeric, 2)::float8
+     WHERE "lat" IS NOT NULL AND ("lat" <> round("lat"::numeric, 2)::float8 OR "lng" <> round("lng"::numeric, 2)::float8)`,
+  );
 } catch (err) {
   // A brand-new database has no "User" table yet; `db push` creates everything then.
   if (!String(err).includes('relation "User" does not exist')) throw err;
