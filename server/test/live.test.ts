@@ -481,6 +481,16 @@ describe("chat", () => {
     expect(await prisma.message.count()).toBe(1);
   });
 
+  it("stops one person flooding a chat, without blocking normal chatting", async () => {
+    const { a, b, match } = await matched();
+    const answers = await Promise.all(Array.from({ length: 40 }, (_, i) => emit(a, "chat:send", { matchId: match.id, body: `msg ${i}` })));
+    expect(answers.filter((x) => x.ok)).toHaveLength(30);
+    expect(answers.find((x) => !x.ok)?.error).toMatch(/doing that a lot/);
+    expect(await prisma.message.count()).toBe(30);
+    // The other person is counted separately.
+    expect(await emit(b, "chat:send", { matchId: match.id, body: "hi" })).toEqual({ ok: true });
+  });
+
   it("refuses an empty message, or a chat that isn't mine", async () => {
     const { a, match } = await matched();
     expect((await emit(a, "chat:send", { matchId: match.id, body: "  " })).ok).toBe(false);

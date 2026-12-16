@@ -12,6 +12,7 @@ import { currentSession, isLive } from "./sessions.js";
 import { ageBandLabel, ageOn, fitsAgeBand, normalizeUsername, usernameProblem } from "../identity.js";
 import { isBlockedBetween } from "../safety.js";
 import { allowedOrigins } from "../origins.js";
+import { allow, TOO_MANY, type LimitName } from "../limits.js";
 import {
   applyBlock, computeState, expireRound, joinRoom, leaveRoom, newNotify, pairRoom, pairWaiting, RoomBusyError, submitIntro, vote,
   type Notify, type Profile,
@@ -131,8 +132,12 @@ export function attachSockets(httpServer: HttpServer) {
   }, 5_000);
 
   /** Wraps a handler: runs it, answers the client's ack, and never crashes the socket. */
-  function handle<T>(socket: Socket, schema: z.ZodType<T>, fn: (data: T, user: Profile, n: Notify) => Promise<void | Record<string, unknown>>) {
+  function handle<T>(socket: Socket, limit: LimitName, schema: z.ZodType<T>, fn: (data: T, user: Profile, n: Notify) => Promise<void | Record<string, unknown>>) {
     return async (raw: unknown, ack?: Ack) => {
+      if (!(await allow(limit, socket.data.user.id))) {
+        ack?.({ ok: false, error: TOO_MANY });
+        return;
+      }
       const parsed = schema.safeParse(raw ?? {});
       if (!parsed.success) {
         ack?.({ ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" });
@@ -161,7 +166,7 @@ export function attachSockets(httpServer: HttpServer) {
     socket.on(
       "room:join",
       // `near`: "someone in mind", a member's @username. Answers { waiting: true } until a chair at their table is free.
-      handle(socket, z.object({ near: z.string().max(40).optional() }), async (d, u, n) => {
+      handle(socket, "join", z.object({ near: z.string().max(40).optional() }), async (d, u, n) => {
         const session = await currentSession();
         if (!session || !isLive(session)) throw new Error("The session isn't open right now");
         let nearId: string | undefined;
@@ -187,7 +192,7 @@ export function attachSockets(httpServer: HttpServer) {
 
     socket.on(
       "room:leave",
-      handle(socket, z.object({}), async (_d, u, n) => {
+      handle(socket, "leave", z.object({}), async (_d, u, n) => {
         const session = await currentSession();
         if (session) await leaveRoom(session, u.id, n);
       }),
@@ -197,6 +202,7 @@ export function attachSockets(httpServer: HttpServer) {
       "round:intro",
       handle(
         socket,
+        "intro",
         z.object({ text: z.string().trim().min(1, "Write something first").max(INTRO_MAX_CHARS) }),
         async (d, u, n) => {
           const session = await currentSession();
@@ -207,7 +213,7 @@ export function attachSockets(httpServer: HttpServer) {
 
     socket.on(
       "round:vote",
-      handle(socket, z.object({ choice: z.enum(["LIKE", "PASS"]) }), async (d, u, n) => {
+      handle(socket, "vote", z.object({ choice: z.enum(["LIKE", "PASS"]) }), async (d, u, n) => {
         const session = await currentSession();
         if (session) await vote(session, u.id, d.choice, n);
       }),
@@ -215,6 +221,10 @@ export function attachSockets(httpServer: HttpServer) {
 
     /* ----- chat ----- */
     socket.on("chat:send", async (raw: unknown, ack?: Ack) => {
+      if (!(await allow("chat", user.id))) {
+        ack?.({ ok: false, error: TOO_MANY });
+        return;
+      }
       const parsed = z.object({ matchId: z.string(), body: z.string().trim().min(1).max(2000) }).safeParse(raw);
       if (!parsed.success) {
         ack?.({ ok: false, error: "Message can't be empty" });

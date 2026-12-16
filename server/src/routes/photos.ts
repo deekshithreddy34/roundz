@@ -1,10 +1,10 @@
 import { Router, type RequestHandler } from "express";
 import multer from "multer";
-import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { requireUser, verifyToken } from "../auth.js";
 import { storage } from "../photos/storage.js";
+import { limitPerMember } from "../limits.js";
 import {
   addPhoto, canViewPhotosOf, listPhotos, PhotoError, photoUrl, removePhoto, reorderPhotos, REQUIRED_PHOTOS,
 } from "../photos/service.js";
@@ -13,7 +13,6 @@ export const photosRouter = Router();
 
 const MAX_UPLOAD_MB = 15;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024, files: 1 } });
-const uploadLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 40, standardHeaders: true, legacyHeaders: false });
 
 const receiveFile: RequestHandler = (req, res, next) => {
   upload.single("photo")(req, res, (err) => {
@@ -40,7 +39,7 @@ const myPhotos = async (userId: string) => (await listPhotos(userId)).map((p) =>
 photosRouter.post(
   "/me/photos",
   requireUser,
-  uploadLimiter,
+  limitPerMember("photoUpload"),
   receiveFile,
   handle(async (req, res) => {
     if (!req.file) {
@@ -55,6 +54,7 @@ photosRouter.post(
 photosRouter.delete(
   "/me/photos/:id",
   requireUser,
+  limitPerMember("photoEdit"),
   handle(async (req, res) => {
     await removePhoto(res.locals.user.id, String(req.params.id));
     res.json({ photos: await myPhotos(res.locals.user.id) });
@@ -64,6 +64,7 @@ photosRouter.delete(
 photosRouter.put(
   "/me/photos/order",
   requireUser,
+  limitPerMember("photoEdit"),
   handle(async (req, res) => {
     const ids = z.array(z.string()).max(REQUIRED_PHOTOS).safeParse(req.body?.ids);
     if (!ids.success) throw new PhotoError("Send the photo ids in order");
@@ -76,6 +77,7 @@ photosRouter.put(
 photosRouter.post(
   "/me/resubmit",
   requireUser,
+  limitPerMember("photoEdit"),
   handle(async (_req, res) => {
     const user = res.locals.user;
     if (user.status !== "CHANGES_REQUESTED") throw new PhotoError("Nothing to resubmit");
